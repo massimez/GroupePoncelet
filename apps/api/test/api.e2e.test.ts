@@ -12,37 +12,12 @@ import { runMigrations } from "@workspace/db/migrate";
 import { DEMO_USERS, seedDatabase } from "@workspace/db/seed";
 import { createRegistryServer } from "../../registry/src/index";
 import { createConfiguredApp } from "../src/app.factory";
-
-interface TargetListItem {
-	id: string;
-	siren: string;
-	name: string;
-	entity: "Horus" | "Strong";
-	values: {
-		chiffre_affaires: number | null;
-		effectif: number | null;
-		naf: string | null;
-		region: string | null;
-		resultat_net: number | null;
-	};
-	fieldMetadata: Record<
-		string,
-		{ origin: string | null; updatedAt: string | null; unavailable: boolean }
-	>;
-	latestCalculation: {
-		id: string;
-		score: number | null;
-		completeness: number;
-		hasUnavailableCriteria: boolean;
-		criteriaResults: Array<{
-			key: string;
-			status: string;
-			value: number | string | null;
-			origin: string | null;
-			updatedAt: string | null;
-		}>;
-	} | null;
-}
+import type { ReplayCalculationResponseDto } from "../src/modules/calculations/dto/replay-calculation-response.dto";
+import type {
+	EnrichTargetResultDto,
+	TargetDetailDto,
+	TargetListItemDto,
+} from "../src/modules/targets/dto/target.dto";
 
 describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)", () => {
 	let app: NestExpressApplication;
@@ -146,7 +121,7 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 	test("enforces server-side entity isolation across list, detail, enrich, recalculate, replay, and import", async () => {
 		const horusListRes = await apiFetch("/api/targets", { token: horusToken });
 		expect(horusListRes.status).toBe(200);
-		const horusTargets = (await horusListRes.json()) as TargetListItem[];
+		const horusTargets = (await horusListRes.json()) as TargetListItemDto[];
 		expect(horusTargets).toHaveLength(3);
 		expect(horusTargets.every((t) => t.entity === "Horus")).toBe(true);
 
@@ -154,14 +129,17 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			token: strongToken,
 		});
 		expect(strongListRes.status).toBe(200);
-		const strongTargets = (await strongListRes.json()) as TargetListItem[];
+		const strongTargets = (await strongListRes.json()) as TargetListItemDto[];
 		expect(strongTargets).toHaveLength(2);
 		expect(strongTargets.every((t) => t.entity === "Strong")).toBe(true);
 
 		const strongTarget = strongTargets[0];
-		expect(strongTarget).toBeDefined();
-		const strongId = strongTarget?.id as string;
-		const strongCalcId = strongTarget?.latestCalculation?.id as string;
+		expect(strongTarget?.latestCalculation).toBeDefined();
+		if (!strongTarget?.latestCalculation) {
+			throw new Error("Expected seeded Strong target with calculation");
+		}
+		const strongId = strongTarget.id;
+		const strongCalcId = strongTarget.latestCalculation.id;
 
 		// Horus user attempting direct API calls against a Strong target MUST get 403 Forbidden
 		const detailRes = await apiFetch(`/api/targets/${strongId}`, {
@@ -205,10 +183,13 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 		const strongListRes = await apiFetch("/api/targets", {
 			token: strongToken,
 		});
-		const strongTargets = (await strongListRes.json()) as TargetListItem[];
+		const strongTargets = (await strongListRes.json()) as TargetListItemDto[];
 		const betaConseil = strongTargets.find((t) => t.siren === "222222222");
 		expect(betaConseil).toBeDefined();
-		const betaId = betaConseil?.id as string;
+		if (!betaConseil) {
+			throw new Error("Expected seeded Beta Conseil target");
+		}
+		const betaId = betaConseil.id;
 
 		// 1. Trigger simulated outage on Beta Conseil (effectif=8 from CSV, resultat_net=null, CA=null)
 		const outageRes = await apiFetch(`/api/targets/${betaId}/enrich`, {
@@ -217,11 +198,7 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			body: JSON.stringify({ simulateFailure: true }),
 		});
 		expect(outageRes.status).toBe(200);
-		const outageBody = (await outageRes.json()) as {
-			registryStatus: string;
-			unavailableFields: string[];
-			target: TargetListItem;
-		};
+		const outageBody = (await outageRes.json()) as EnrichTargetResultDto;
 		expect(outageBody.registryStatus).toBe("unavailable");
 		expect(outageBody.unavailableFields).toEqual(["resultat_net"]);
 
@@ -251,11 +228,7 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			body: JSON.stringify({ simulateFailure: false }),
 		});
 		expect(okRes.status).toBe(200);
-		const okBody = (await okRes.json()) as {
-			registryStatus: string;
-			enrichedFields: string[];
-			target: TargetListItem;
-		};
+		const okBody = (await okRes.json()) as EnrichTargetResultDto;
 		expect(okBody.registryStatus).toBe("ok");
 		expect(okBody.enrichedFields).toEqual(["resultat_net"]);
 		expect(okBody.target.values.effectif).toBe(8);
@@ -269,12 +242,15 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 
 	test("replays historical calculations identically after live weights are modified", async () => {
 		const horusListRes = await apiFetch("/api/targets", { token: horusToken });
-		const horusTargets = (await horusListRes.json()) as TargetListItem[];
+		const horusTargets = (await horusListRes.json()) as TargetListItemDto[];
 		const gamma = horusTargets.find((t) => t.siren === "333333333");
-		expect(gamma).toBeDefined();
-		const gammaId = gamma?.id as string;
-		const originalCalcId = gamma?.latestCalculation?.id as string;
-		expect(gamma?.latestCalculation?.score).toBe(25);
+		expect(gamma?.latestCalculation).toBeDefined();
+		if (!gamma?.latestCalculation) {
+			throw new Error("Expected seeded Gamma Data target with calculation");
+		}
+		const gammaId = gamma.id;
+		const originalCalcId = gamma.latestCalculation.id;
+		expect(gamma.latestCalculation.score).toBe(25);
 
 		// Change NAF weight from 25 to 75
 		const patchRes = await apiFetch("/api/scoring-criteria/naf", {
@@ -290,7 +266,7 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			token: horusToken,
 		});
 		expect(recalcRes.status).toBe(200);
-		const updatedGamma = (await recalcRes.json()) as TargetListItem;
+		const updatedGamma = (await recalcRes.json()) as TargetDetailDto;
 		expect(updatedGamma.latestCalculation?.score).toBe(50);
 
 		// Replay original calculation -> must still match recorded 25
@@ -301,11 +277,7 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			},
 		);
 		expect(replayRes.status).toBe(200);
-		const replayData = (await replayRes.json()) as {
-			matchesRecorded: boolean;
-			recordedScore: number;
-			recomputedScore: number;
-		};
+		const replayData = (await replayRes.json()) as ReplayCalculationResponseDto;
 		expect(replayData.matchesRecorded).toBe(true);
 		expect(replayData.recordedScore).toBe(25);
 		expect(replayData.recomputedScore).toBe(25);
@@ -317,5 +289,48 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			body: JSON.stringify({ weight: 25 }),
 		});
 		expect(restoreRes.status).toBe(200);
+	});
+
+	test("keeps missing fields as unknown (not unavailable) when SIREN is not found in registry", async () => {
+		const importRes = await apiFetch("/api/targets/import", {
+			method: "POST",
+			token: horusToken,
+			body: JSON.stringify({
+				csv: "siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net\n666666666,Inconnue SAS,Horus,900000,,6201Z,Grand Est,",
+			}),
+		});
+		expect(importRes.status).toBe(200);
+		const imported = (await importRes.json()) as {
+			targets: TargetListItemDto[];
+		};
+		const unknownTarget = imported.targets.find((t) => t.siren === "666666666");
+		expect(unknownTarget).toBeDefined();
+		if (!unknownTarget) {
+			throw new Error("Expected imported target with unknown SIREN");
+		}
+
+		const enrichRes = await apiFetch(
+			`/api/targets/${unknownTarget.id}/enrich`,
+			{
+				method: "POST",
+				token: horusToken,
+				body: JSON.stringify({ simulateFailure: false }),
+			},
+		);
+		expect(enrichRes.status).toBe(200);
+		const body = (await enrichRes.json()) as EnrichTargetResultDto;
+		expect(body.registryStatus).toBe("not_found");
+		expect(body.enrichedFields).toEqual([]);
+		expect(body.unavailableFields).toEqual([]);
+		expect(body.target.latestCalculation?.hasUnavailableCriteria).toBe(false);
+
+		const byKey = Object.fromEntries(
+			(body.target.latestCalculation?.criteriaResults ?? []).map((c) => [
+				c.key,
+				c.status,
+			]),
+		);
+		expect(byKey.effectif).toBe("unknown");
+		expect(byKey.resultat_net).toBe("unknown");
 	});
 });

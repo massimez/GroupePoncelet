@@ -7,6 +7,7 @@
 		"packages/*"
 	],
 	"scripts": {
+		"api:check": "bun run --cwd apps/api openapi:check",
 		"api:generate": "bun run --cwd apps/api openapi:export && bun run --cwd apps/web openapi:generate",
 		"build": "turbo build",
 		"check": "biome check .",
