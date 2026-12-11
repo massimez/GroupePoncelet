@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/.next
+**/.turbo
+dist
+out
+coverage
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+Cas_pratique.pdf

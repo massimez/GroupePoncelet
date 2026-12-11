@@ -1,0 +1,59 @@
+{
+	"name": "groupe-poncelet-scoring",
+	"private": true,
+	"description": "Acquisition target scoring full-stack application for Groupe Poncelet",
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"scripts": {
+		"build": "turbo build",
+		"check": "biome check .",
+		"check:fix": "biome check --write .",
+		"check-types": "turbo check-types",
+		"db:generate": "turbo -F @workspace/db db:generate",
+		"db:migrate": "turbo -F @workspace/db db:migrate",
+		"db:push": "turbo -F @workspace/db db:push",
+		"db:seed": "turbo -F @workspace/db db:seed",
+		"dev": "turbo dev",
+		"dev:api": "turbo -F @workspace/api dev",
+		"dev:registry": "turbo -F @workspace/registry dev",
+		"dev:web": "turbo -F @workspace/web dev",
+		"test": "turbo test"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.2.4",
+		"@types/bun": "1.2.21",
+		"@types/node": "^22.15.0",
+		"turbo": "^2.5.4",
+		"typescript": "^5.8.3"
+	},
+	"packageManager": "bun@1.4.4",
+	"catalog": {
+		"react": "19.1.0",
+		"react-dom": "19.1.0",
+		"@types/react": "19.1.2",
+		"@types/react-dom": "19.1.2",
+		"next": "16.1.6",
+		"tailwindcss": "^4.1.4",
+		"@tailwindcss/postcss": "^4.1.4",
+		"tw-animate-css": "^1.3.0",
+		"class-variance-authority": "^0.7.1",
+		"clsx": "^2.1.1",
+		"tailwind-merge": "^3.2.0",
+		"lucide-react": "^0.511.0",
+		"sonner": "^2.0.3",
+		"@radix-ui/react-dialog": "^1.1.14",
+		"@radix-ui/react-label": "^2.1.7",
+		"@radix-ui/react-slot": "^1.2.3",
+		"@radix-ui/react-switch": "^1.2.5",
+		"@tanstack/react-query": "^5.76.1",
+		"better-auth": "^1.2.8",
+		"drizzle-orm": "^0.43.1",
+		"drizzle-kit": "^0.31.1",
+		"postgres": "^3.4.5",
+		"typescript": "^5.8.3",
+		"@types/node": "^22.15.0",
+		"@types/bun": "1.2.21"
+	}
+}
