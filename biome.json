@@ -57,6 +57,16 @@
 	},
 	"overrides": [
 		{
+			"includes": ["**/*.css"],
+			"linter": {
+				"rules": {
+					"suspicious": {
+						"noUnknownAtRules": "off"
+					}
+				}
+			}
+		},
+		{
 			"includes": ["apps/api/**/*.ts"],
 			"linter": {
 				"rules": {

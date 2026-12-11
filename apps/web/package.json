@@ -1,0 +1,30 @@
+{
+	"name": "@workspace/web",
+	"version": "0.1.0",
+	"private": true,
+	"scripts": {
+		"build": "next build",
+		"check-types": "tsc --noEmit",
+		"dev": "next dev --port 3000",
+		"start": "next start --port 3000"
+	},
+	"dependencies": {
+		"@tanstack/react-query": "catalog:",
+		"@workspace/domain": "workspace:*",
+		"@workspace/ui": "workspace:*",
+		"better-auth": "catalog:",
+		"lucide-react": "catalog:",
+		"next": "catalog:",
+		"react": "catalog:",
+		"react-dom": "catalog:",
+		"sonner": "catalog:"
+	},
+	"devDependencies": {
+		"@tailwindcss/postcss": "catalog:",
+		"@types/node": "catalog:",
+		"@types/react": "catalog:",
+		"@types/react-dom": "catalog:",
+		"tailwindcss": "catalog:",
+		"typescript": "catalog:"
+	}
+}
