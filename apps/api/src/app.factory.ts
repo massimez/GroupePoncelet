@@ -2,7 +2,7 @@ import "reflect-metadata";
 import { ValidationPipe } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
-import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { SwaggerModule } from "@nestjs/swagger";
 import express, {
 	type NextFunction,
 	type Request,
@@ -10,6 +10,7 @@ import express, {
 } from "express";
 import { AppModule } from "./app.module";
 import { AuthService } from "./core/auth/auth.service";
+import { createOpenApiDocument } from "./openapi.config";
 
 function parseCorsOrigins(): string[] {
 	const defaults = ["http://localhost:3000", "http://localhost:3001"];
@@ -53,17 +54,7 @@ export async function createConfiguredApp(): Promise<NestExpressApplication> {
 		}),
 	);
 
-	const swaggerConfig = new DocumentBuilder()
-		.setTitle("Groupe Poncelet — API Notation de Cibles d'Acquisition")
-		.setDescription(
-			"API REST de notation pondérée de cibles PME, historique reproductible et enrichissement résilient depuis le registre d'entreprises.",
-		)
-		.setVersion("1.0.0")
-		.addBearerAuth()
-		.addCookieAuth("better-auth.session_token")
-		.build();
-
-	const document = SwaggerModule.createDocument(app, swaggerConfig);
+	const document = createOpenApiDocument(app);
 	SwaggerModule.setup("api/docs", app, document);
 
 	return app;

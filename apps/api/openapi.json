@@ -1,0 +1,1303 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/health": {
+      "get": {
+        "operationId": "HealthController_getHealth",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "API opérationnelle",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Vérifier l'état de l'API",
+        "tags": [
+          "Système"
+        ]
+      }
+    },
+    "/api/scoring-criteria": {
+      "get": {
+        "operationId": "ScoringCriteriaController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Liste des critères actifs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScoringCriterionResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lister les critères de notation, leurs poids et leurs seuils",
+        "tags": [
+          "Paramètres de notation"
+        ]
+      }
+    },
+    "/api/scoring-criteria/{key}": {
+      "patch": {
+        "operationId": "ScoringCriteriaController_update",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "description": "Identifiant technique du critère",
+            "schema": {
+              "enum": [
+                "chiffre_affaires",
+                "effectif",
+                "naf",
+                "region",
+                "resultat_net"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateScoringCriterionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Critère mis à jour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScoringCriterionResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paramètres invalides"
+          },
+          "404": {
+            "description": "Critère introuvable"
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Modifier le poids ou les seuils d'un critère sans toucher au code",
+        "tags": [
+          "Paramètres de notation"
+        ]
+      }
+    },
+    "/api/targets": {
+      "get": {
+        "operationId": "TargetsController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Liste des cibles avec dernier score et complétude",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TargetListItemDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Lister les cibles de l'entité de l'utilisateur triées par score décroissant",
+        "tags": [
+          "Cibles d'acquisition"
+        ]
+      }
+    },
+    "/api/targets/import": {
+      "post": {
+        "operationId": "TargetsController_importCsv",
+        "parameters": [],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportTargetsCsvDto"
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportTargetsCsvDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cibles importées et notées",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportTargetsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Format CSV invalide"
+          },
+          "403": {
+            "description": "Tentative d'import pour une autre entité"
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Importer des cibles depuis un fichier CSV (restreint à l'entité de l'utilisateur)",
+        "tags": [
+          "Cibles d'acquisition"
+        ]
+      }
+    },
+    "/api/targets/recalculate": {
+      "post": {
+        "operationId": "TargetsController_recalculateAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Recalcul global effectué",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecalculateAllTargetsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recalculer toutes les cibles de l'entité de l'utilisateur avec les paramètres actifs",
+        "tags": [
+          "Cibles d'acquisition"
+        ]
+      }
+    },
+    "/api/targets/{id}": {
+      "get": {
+        "operationId": "TargetsController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Détail complet de la cible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cible appartenant à une autre entité"
+          },
+          "404": {
+            "description": "Cible introuvable"
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Récupérer le détail d'une cible, la provenance de chaque critère et l'historique des calculs",
+        "tags": [
+          "Cibles d'acquisition"
+        ]
+      }
+    },
+    "/api/targets/{id}/enrich": {
+      "post": {
+        "operationId": "TargetsController_enrich",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnrichTargetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Enrichissement traité (succès ou panne gérée avec marquage indisponible)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EnrichTargetResultDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cible appartenant à une autre entité"
+          },
+          "404": {
+            "description": "Cible introuvable"
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Enrichir les champs vides (effectif, résultat net) depuis le registre externe sans écraser l'existant",
+        "tags": [
+          "Cibles d'acquisition"
+        ]
+      }
+    },
+    "/api/targets/{id}/recalculate": {
+      "post": {
+        "operationId": "TargetsController_recalculateOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Nouveau calcul enregistré",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetDetailDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Cible appartenant à une autre entité"
+          },
+          "404": {
+            "description": "Cible introuvable"
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recalculer le score d'une cible avec les règles courantes et archiver un nouveau snapshot",
+        "tags": [
+          "Cibles d'acquisition"
+        ]
+      }
+    },
+    "/api/calculations/{id}/replay": {
+      "get": {
+        "operationId": "CalculationsController_replay",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Résultat du rejeu et vérification d'identité",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplayCalculationResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Calcul appartenant à une autre entité"
+          },
+          "404": {
+            "description": "Calcul introuvable"
+          }
+        },
+        "security": [
+          {
+            "better-auth.session_token": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rejouer un calcul historique à partir de son snapshot (entrées + poids figés) et vérifier la reproductibilité",
+        "tags": [
+          "Historique & Reproductibilité"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "Groupe Poncelet — API Notation de Cibles d'Acquisition",
+    "description": "API REST de notation pondérée de cibles PME, historique reproductible et enrichissement résilient depuis le registre d'entreprises.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "securitySchemes": {
+      "bearer": {
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "type": "http"
+      },
+      "cookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "better-auth.session_token"
+      }
+    },
+    "schemas": {
+      "HealthResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "timestamp": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "timestamp"
+        ]
+      },
+      "ScoringCriterionResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "chiffre_affaires",
+              "effectif",
+              "naf",
+              "region",
+              "resultat_net"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number"
+          },
+          "rule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RangeRuleConfigDto"
+              },
+              {
+                "$ref": "#/components/schemas/PrefixListRuleConfigDto"
+              },
+              {
+                "$ref": "#/components/schemas/EqualsRuleConfigDto"
+              },
+              {
+                "$ref": "#/components/schemas/GtRuleConfigDto"
+              }
+            ]
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "weight",
+          "rule",
+          "updatedAt"
+        ]
+      },
+      "UpdateScoringCriterionDto": {
+        "type": "object",
+        "properties": {
+          "weight": {
+            "type": "number",
+            "description": "Poids du critère dans la notation (entier >= 0)",
+            "example": 30,
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "min": {
+            "type": "number",
+            "description": "Seuil minimum (critères de type intervalle : CA, effectif)",
+            "example": 500000
+          },
+          "max": {
+            "type": "number",
+            "description": "Seuil maximum (critères de type intervalle : CA, effectif)",
+            "example": 2000000
+          },
+          "prefixes": {
+            "description": "Liste de préfixes autorisés (critère Code NAF)",
+            "example": [
+              "62",
+              "63"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "value": {
+            "type": "string",
+            "description": "Valeur exacte attendue (critère Région)",
+            "example": "Grand Est"
+          },
+          "threshold": {
+            "type": "number",
+            "description": "Seuil strictement supérieur (critère Résultat net)",
+            "example": 0
+          }
+        }
+      },
+      "TargetFieldValuesDto": {
+        "type": "object",
+        "properties": {
+          "chiffre_affaires": {
+            "type": "number",
+            "nullable": true
+          },
+          "effectif": {
+            "type": "number",
+            "nullable": true
+          },
+          "naf": {
+            "type": "string",
+            "nullable": true
+          },
+          "region": {
+            "type": "string",
+            "nullable": true
+          },
+          "resultat_net": {
+            "type": "number",
+            "nullable": true
+          }
+        },
+        "required": [
+          "chiffre_affaires",
+          "effectif",
+          "naf",
+          "region",
+          "resultat_net"
+        ]
+      },
+      "FieldProvenanceDto": {
+        "type": "object",
+        "properties": {
+          "origin": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "registre"
+            ],
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "unavailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "origin",
+          "updatedAt",
+          "unavailable"
+        ]
+      },
+      "TargetFieldMetadataDto": {
+        "type": "object",
+        "properties": {
+          "chiffre_affaires": {
+            "$ref": "#/components/schemas/FieldProvenanceDto"
+          },
+          "effectif": {
+            "$ref": "#/components/schemas/FieldProvenanceDto"
+          },
+          "naf": {
+            "$ref": "#/components/schemas/FieldProvenanceDto"
+          },
+          "region": {
+            "$ref": "#/components/schemas/FieldProvenanceDto"
+          },
+          "resultat_net": {
+            "$ref": "#/components/schemas/FieldProvenanceDto"
+          }
+        },
+        "required": [
+          "chiffre_affaires",
+          "effectif",
+          "naf",
+          "region",
+          "resultat_net"
+        ]
+      },
+      "CriterionEvaluationResultDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "chiffre_affaires",
+              "effectif",
+              "naf",
+              "region",
+              "resultat_net"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "match",
+              "no_match",
+              "unknown",
+              "unavailable"
+            ]
+          },
+          "value": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "nullable": true
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "registre"
+            ],
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "weight",
+          "status",
+          "value",
+          "origin",
+          "updatedAt"
+        ]
+      },
+      "ScoringCriterionRuleDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": [
+              "chiffre_affaires",
+              "effectif",
+              "naf",
+              "region",
+              "resultat_net"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "number"
+          },
+          "rule": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RangeRuleConfigDto"
+              },
+              {
+                "$ref": "#/components/schemas/PrefixListRuleConfigDto"
+              },
+              {
+                "$ref": "#/components/schemas/EqualsRuleConfigDto"
+              },
+              {
+                "$ref": "#/components/schemas/GtRuleConfigDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "weight",
+          "rule"
+        ]
+      },
+      "CriterionInputSnapshotDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "oneOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "nullable": true
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "csv",
+              "registre"
+            ],
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "unavailable": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value",
+          "origin",
+          "updatedAt",
+          "unavailable"
+        ]
+      },
+      "ScoringInputsSnapshotDto": {
+        "type": "object",
+        "properties": {
+          "chiffre_affaires": {
+            "$ref": "#/components/schemas/CriterionInputSnapshotDto"
+          },
+          "effectif": {
+            "$ref": "#/components/schemas/CriterionInputSnapshotDto"
+          },
+          "naf": {
+            "$ref": "#/components/schemas/CriterionInputSnapshotDto"
+          },
+          "region": {
+            "$ref": "#/components/schemas/CriterionInputSnapshotDto"
+          },
+          "resultat_net": {
+            "$ref": "#/components/schemas/CriterionInputSnapshotDto"
+          }
+        },
+        "required": [
+          "chiffre_affaires",
+          "effectif",
+          "naf",
+          "region",
+          "resultat_net"
+        ]
+      },
+      "CalculationSummaryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "triggerSource": {
+            "type": "string",
+            "enum": [
+              "seed",
+              "import",
+              "enrichment",
+              "manual_recalculate",
+              "batch_recalculate"
+            ]
+          },
+          "score": {
+            "type": "number",
+            "nullable": true
+          },
+          "completeness": {
+            "type": "number"
+          },
+          "scoreSummary": {
+            "type": "string"
+          },
+          "matchedWeight": {
+            "type": "number"
+          },
+          "knownWeight": {
+            "type": "number"
+          },
+          "totalWeight": {
+            "type": "number"
+          },
+          "hasUnavailableCriteria": {
+            "type": "boolean"
+          },
+          "criteriaResults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CriterionEvaluationResultDto"
+            }
+          },
+          "rulesSnapshot": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoringCriterionRuleDto"
+            }
+          },
+          "inputsSnapshot": {
+            "$ref": "#/components/schemas/ScoringInputsSnapshotDto"
+          },
+          "calculatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "triggerSource",
+          "score",
+          "completeness",
+          "scoreSummary",
+          "matchedWeight",
+          "knownWeight",
+          "totalWeight",
+          "hasUnavailableCriteria",
+          "criteriaResults",
+          "rulesSnapshot",
+          "inputsSnapshot",
+          "calculatedAt"
+        ]
+      },
+      "TargetListItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "siren": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string",
+            "enum": [
+              "Horus",
+              "Strong"
+            ]
+          },
+          "values": {
+            "$ref": "#/components/schemas/TargetFieldValuesDto"
+          },
+          "fieldMetadata": {
+            "$ref": "#/components/schemas/TargetFieldMetadataDto"
+          },
+          "latestCalculation": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalculationSummaryDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "siren",
+          "name",
+          "entity",
+          "values",
+          "fieldMetadata",
+          "latestCalculation",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "ImportTargetsCsvDto": {
+        "type": "object",
+        "properties": {
+          "csv": {
+            "type": "string",
+            "description": "Contenu CSV brut (alternatif à l'envoi d'un fichier multipart via le champ `file`)",
+            "example": "siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net\n666666666,Zeta Cloud,Horus,950000,14,6201Z,Grand Est,30000"
+          }
+        }
+      },
+      "ImportTargetsResponseDto": {
+        "type": "object",
+        "properties": {
+          "importedCount": {
+            "type": "number"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TargetListItemDto"
+            }
+          }
+        },
+        "required": [
+          "importedCount",
+          "targets"
+        ]
+      },
+      "RecalculateAllTargetsResponseDto": {
+        "type": "object",
+        "properties": {
+          "recalculatedCount": {
+            "type": "number"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TargetListItemDto"
+            }
+          }
+        },
+        "required": [
+          "recalculatedCount",
+          "targets"
+        ]
+      },
+      "TargetDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "siren": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "entity": {
+            "type": "string",
+            "enum": [
+              "Horus",
+              "Strong"
+            ]
+          },
+          "values": {
+            "$ref": "#/components/schemas/TargetFieldValuesDto"
+          },
+          "fieldMetadata": {
+            "$ref": "#/components/schemas/TargetFieldMetadataDto"
+          },
+          "latestCalculation": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalculationSummaryDto"
+              }
+            ]
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "calculations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CalculationSummaryDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "siren",
+          "name",
+          "entity",
+          "values",
+          "fieldMetadata",
+          "latestCalculation",
+          "createdAt",
+          "updatedAt",
+          "calculations"
+        ]
+      },
+      "EnrichTargetDto": {
+        "type": "object",
+        "properties": {
+          "simulateFailure": {
+            "type": "boolean",
+            "description": "Force une panne simulée du registre externe pour démontrer la résilience",
+            "default": false
+          }
+        }
+      },
+      "EnrichTargetResultDto": {
+        "type": "object",
+        "properties": {
+          "registryStatus": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "unavailable"
+            ]
+          },
+          "enrichedFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "chiffre_affaires",
+                "effectif",
+                "naf",
+                "region",
+                "resultat_net"
+              ]
+            }
+          },
+          "unavailableFields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "chiffre_affaires",
+                "effectif",
+                "naf",
+                "region",
+                "resultat_net"
+              ]
+            }
+          },
+          "message": {
+            "type": "string"
+          },
+          "target": {
+            "$ref": "#/components/schemas/TargetDetailDto"
+          }
+        },
+        "required": [
+          "registryStatus",
+          "enrichedFields",
+          "unavailableFields",
+          "message",
+          "target"
+        ]
+      },
+      "ScoreComputationResultDto": {
+        "type": "object",
+        "properties": {
+          "score": {
+            "type": "number",
+            "nullable": true
+          },
+          "completeness": {
+            "type": "number"
+          },
+          "matchedWeight": {
+            "type": "number"
+          },
+          "knownWeight": {
+            "type": "number"
+          },
+          "totalWeight": {
+            "type": "number"
+          },
+          "hasUnavailableCriteria": {
+            "type": "boolean"
+          },
+          "criteriaResults": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CriterionEvaluationResultDto"
+            }
+          }
+        },
+        "required": [
+          "score",
+          "completeness",
+          "matchedWeight",
+          "knownWeight",
+          "totalWeight",
+          "hasUnavailableCriteria",
+          "criteriaResults"
+        ]
+      },
+      "ReplayCalculationResponseDto": {
+        "type": "object",
+        "properties": {
+          "calculationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetName": {
+            "type": "string"
+          },
+          "calculatedAt": {
+            "type": "string"
+          },
+          "triggerSource": {
+            "type": "string",
+            "enum": [
+              "seed",
+              "import",
+              "enrichment",
+              "manual_recalculate",
+              "batch_recalculate"
+            ]
+          },
+          "recordedScore": {
+            "type": "number",
+            "nullable": true
+          },
+          "recomputedScore": {
+            "type": "number",
+            "nullable": true
+          },
+          "recordedCompleteness": {
+            "type": "number"
+          },
+          "recomputedCompleteness": {
+            "type": "number"
+          },
+          "matchesRecorded": {
+            "type": "boolean"
+          },
+          "inputsSnapshot": {
+            "$ref": "#/components/schemas/ScoringInputsSnapshotDto"
+          },
+          "rulesSnapshot": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoringCriterionRuleDto"
+            }
+          },
+          "recomputed": {
+            "$ref": "#/components/schemas/ScoreComputationResultDto"
+          }
+        },
+        "required": [
+          "calculationId",
+          "targetId",
+          "targetName",
+          "calculatedAt",
+          "triggerSource",
+          "recordedScore",
+          "recomputedScore",
+          "recordedCompleteness",
+          "recomputedCompleteness",
+          "matchesRecorded",
+          "inputsSnapshot",
+          "rulesSnapshot",
+          "recomputed"
+        ]
+      },
+      "RangeRuleConfigDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "range"
+            ]
+          },
+          "min": {
+            "type": "number"
+          },
+          "max": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "min",
+          "max"
+        ]
+      },
+      "PrefixListRuleConfigDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "prefix_list"
+            ]
+          },
+          "prefixes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "type",
+          "prefixes"
+        ]
+      },
+      "EqualsRuleConfigDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "equals"
+            ]
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "value"
+        ]
+      },
+      "GtRuleConfigDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "gt"
+            ]
+          },
+          "threshold": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "threshold"
+        ]
+      }
+    }
+  }
+}

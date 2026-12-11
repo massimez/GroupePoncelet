@@ -6,6 +6,7 @@
 		"build": "next build",
 		"check-types": "tsc --noEmit",
 		"dev": "next dev --port 3000",
+		"openapi:generate": "openapi-typescript ../api/openapi.json -o src/lib/api.generated.ts",
 		"start": "next start --port 3000"
 	},
 	"dependencies": {
@@ -15,6 +16,7 @@
 		"better-auth": "catalog:",
 		"lucide-react": "catalog:",
 		"next": "catalog:",
+		"openapi-fetch": "^0.17.0",
 		"react": "catalog:",
 		"react-dom": "catalog:",
 		"sonner": "catalog:"

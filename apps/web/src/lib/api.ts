@@ -1,84 +1,22 @@
-import type {
-	CriterionEvaluationResult,
-	CriterionKey,
-	EntityName,
-	RuleConfig,
-	ScoringCriterionRule,
-	ScoringInputsSnapshot,
-	TargetFieldMetadata,
-	TargetFieldValues,
-	TriggerSource,
-} from "@workspace/domain";
+import type { CriterionKey } from "@workspace/domain";
+import createClient from "openapi-fetch";
+import type { components, paths } from "./api.generated";
 
-export interface CalculationSummary {
-	id: string;
-	triggerSource: TriggerSource;
-	score: number | null;
-	completeness: number;
-	scoreSummary: string;
-	matchedWeight: number;
-	knownWeight: number;
-	totalWeight: number;
-	hasUnavailableCriteria: boolean;
-	criteriaResults: CriterionEvaluationResult[];
-	rulesSnapshot: ScoringCriterionRule[];
-	inputsSnapshot: ScoringInputsSnapshot;
-	calculatedAt: string;
-}
-
-export interface TargetListItem {
-	id: string;
-	siren: string;
-	name: string;
-	entity: EntityName;
-	values: TargetFieldValues;
-	fieldMetadata: TargetFieldMetadata;
-	latestCalculation: CalculationSummary | null;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface TargetDetail extends TargetListItem {
-	calculations: CalculationSummary[];
-}
-
-export interface ScoringCriterionItem {
-	key: CriterionKey;
-	label: string;
-	weight: number;
-	rule: RuleConfig;
-	updatedAt: string;
-}
-
-export interface EnrichTargetResponse {
-	registryStatus: "ok" | "unavailable";
-	enrichedFields: CriterionKey[];
-	unavailableFields: CriterionKey[];
-	message: string;
-	target: TargetDetail;
-}
-
-export interface ReplayResponse {
-	calculationId: string;
-	targetId: string;
-	targetName: string;
-	calculatedAt: string;
-	triggerSource: TriggerSource;
-	recordedScore: number | null;
-	recomputedScore: number | null;
-	recordedCompleteness: number;
-	recomputedCompleteness: number;
-	matchesRecorded: boolean;
-}
-
-export interface UpdateCriterionPayload {
-	weight?: number;
-	min?: number;
-	max?: number;
-	prefixes?: string[];
-	value?: string;
-	threshold?: number;
-}
+export type CalculationSummary = components["schemas"]["CalculationSummaryDto"];
+export type TargetListItem = components["schemas"]["TargetListItemDto"];
+export type TargetDetail = components["schemas"]["TargetDetailDto"];
+export type ScoringCriterionItem =
+	components["schemas"]["ScoringCriterionResponseDto"];
+export type EnrichTargetResponse =
+	components["schemas"]["EnrichTargetResultDto"];
+export type ReplayResponse =
+	components["schemas"]["ReplayCalculationResponseDto"];
+export type UpdateCriterionPayload =
+	components["schemas"]["UpdateScoringCriterionDto"];
+export type ImportTargetsResponse =
+	components["schemas"]["ImportTargetsResponseDto"];
+export type RecalculateAllTargetsResponse =
+	components["schemas"]["RecalculateAllTargetsResponseDto"];
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -90,120 +28,123 @@ export class ApiError extends Error {
 	}
 }
 
-async function parseError(response: Response): Promise<string> {
-	const raw = await response.text().catch(() => "");
-	if (!raw) {
-		return `Erreur HTTP ${response.status}`;
+export const apiClient = createClient<paths>({
+	credentials: "include",
+});
+
+function formatErrorMessage(error: unknown, status: number): string {
+	if (typeof error === "string" && error.trim().length > 0) {
+		return error.slice(0, 200);
 	}
-	try {
-		const data = JSON.parse(raw) as { message?: string | string[] };
-		if (Array.isArray(data.message)) {
-			return data.message.join(" — ");
+	if (error && typeof error === "object" && "message" in error) {
+		const { message } = error as { message?: unknown };
+		if (Array.isArray(message)) {
+			const parts = message.filter(
+				(item): item is string => typeof item === "string" && item.length > 0,
+			);
+			if (parts.length > 0) {
+				return parts.join(" — ");
+			}
 		}
-		if (typeof data.message === "string" && data.message.trim().length > 0) {
-			return data.message;
+		if (typeof message === "string" && message.trim().length > 0) {
+			return message;
 		}
-	} catch {
-		// Fall through to raw text
 	}
-	return raw.slice(0, 200);
+	return `Erreur HTTP ${status}`;
 }
 
-async function requestJson<T>(
-	input: string,
-	init: RequestInit = {},
-): Promise<T> {
-	const headers = new Headers(init.headers);
-	if (
-		init.body &&
-		typeof init.body === "string" &&
-		!headers.has("Content-Type")
-	) {
-		headers.set("Content-Type", "application/json");
+function unwrap<T>(result: {
+	data?: T;
+	error?: unknown;
+	response: Response;
+}): T {
+	if (!result.response.ok || result.data === undefined) {
+		throw new ApiError(
+			formatErrorMessage(result.error, result.response.status),
+			result.response.status,
+		);
 	}
-
-	const response = await fetch(input, {
-		...init,
-		headers,
-		credentials: "include",
-	});
-
-	if (!response.ok) {
-		const message = await parseError(response);
-		throw new ApiError(message, response.status);
-	}
-
-	return (await response.json()) as T;
+	return result.data;
 }
 
-export function fetchTargets(): Promise<TargetListItem[]> {
-	return requestJson<TargetListItem[]>("/api/targets");
+export async function fetchTargets(): Promise<TargetListItem[]> {
+	return unwrap(await apiClient.GET("/api/targets"));
 }
 
-export function fetchTargetDetail(id: string): Promise<TargetDetail> {
-	return requestJson<TargetDetail>(`/api/targets/${id}`);
+export async function fetchTargetDetail(id: string): Promise<TargetDetail> {
+	return unwrap(
+		await apiClient.GET("/api/targets/{id}", {
+			params: { path: { id } },
+		}),
+	);
 }
 
-export function enrichTarget(
+export async function enrichTarget(
 	id: string,
 	simulateFailure: boolean,
 ): Promise<EnrichTargetResponse> {
-	return requestJson<EnrichTargetResponse>(`/api/targets/${id}/enrich`, {
-		method: "POST",
-		body: JSON.stringify({ simulateFailure }),
-	});
+	return unwrap(
+		await apiClient.POST("/api/targets/{id}/enrich", {
+			params: { path: { id } },
+			body: { simulateFailure },
+		}),
+	);
 }
 
-export function recalculateTarget(id: string): Promise<TargetDetail> {
-	return requestJson<TargetDetail>(`/api/targets/${id}/recalculate`, {
-		method: "POST",
-	});
+export async function recalculateTarget(id: string): Promise<TargetDetail> {
+	return unwrap(
+		await apiClient.POST("/api/targets/{id}/recalculate", {
+			params: { path: { id } },
+		}),
+	);
 }
 
-export function recalculateAllTargets(): Promise<{
-	recalculatedCount: number;
-	targets: TargetListItem[];
-}> {
-	return requestJson("/api/targets/recalculate", {
-		method: "POST",
-	});
+export async function recalculateAllTargets(): Promise<RecalculateAllTargetsResponse> {
+	return unwrap(await apiClient.POST("/api/targets/recalculate"));
 }
 
-export function importTargetsCsv(
+export async function importTargetsCsv(
 	payload: File | string,
-): Promise<{ importedCount: number; targets: TargetListItem[] }> {
+): Promise<ImportTargetsResponse> {
 	if (payload instanceof File) {
 		const formData = new FormData();
 		formData.append("file", payload);
-		return requestJson("/api/targets/import", {
-			method: "POST",
-			body: formData,
-		});
+		return unwrap(
+			await apiClient.POST("/api/targets/import", {
+				body: {},
+				bodySerializer: () => formData,
+			}),
+		);
 	}
-	return requestJson("/api/targets/import", {
-		method: "POST",
-		body: JSON.stringify({ csv: payload }),
-	});
+	return unwrap(
+		await apiClient.POST("/api/targets/import", {
+			body: { csv: payload },
+		}),
+	);
 }
 
-export function fetchScoringCriteria(): Promise<ScoringCriterionItem[]> {
-	return requestJson<ScoringCriterionItem[]>("/api/scoring-criteria");
+export async function fetchScoringCriteria(): Promise<ScoringCriterionItem[]> {
+	return unwrap(await apiClient.GET("/api/scoring-criteria"));
 }
 
-export function updateScoringCriterion(
+export async function updateScoringCriterion(
 	key: CriterionKey,
 	payload: UpdateCriterionPayload,
 ): Promise<ScoringCriterionItem> {
-	return requestJson<ScoringCriterionItem>(`/api/scoring-criteria/${key}`, {
-		method: "PATCH",
-		body: JSON.stringify(payload),
-	});
+	return unwrap(
+		await apiClient.PATCH("/api/scoring-criteria/{key}", {
+			params: { path: { key } },
+			body: payload,
+		}),
+	);
 }
 
-export function replayCalculation(
+export async function replayCalculation(
 	calculationId: string,
 ): Promise<ReplayResponse> {
-	return requestJson<ReplayResponse>(
-		`/api/calculations/${calculationId}/replay`,
+	return unwrap(
+		await apiClient.GET("/api/calculations/{id}/replay", {
+			params: { path: { id: calculationId } },
+		}),
 	);
 }

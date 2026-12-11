@@ -32,46 +32,23 @@ import type { AuthenticatedUser } from "../../core/auth/auth.types";
 import { DATABASE_TOKEN } from "../../core/database/database.module";
 import { RegistryClientService } from "../registry/registry-client.service";
 import { ScoringCriteriaService } from "../scoring-criteria/scoring-criteria.service";
+import type {
+	CalculationSummaryDto,
+	EnrichTargetResultDto,
+	ImportTargetsResponseDto,
+	RecalculateAllTargetsResponseDto,
+	TargetDetailDto,
+	TargetListItemDto,
+} from "./dto/target.dto";
 
-export interface CalculationSummaryDto {
-	id: string;
-	triggerSource: TriggerSource;
-	score: number | null;
-	completeness: number;
-	scoreSummary: string;
-	matchedWeight: number;
-	knownWeight: number;
-	totalWeight: number;
-	hasUnavailableCriteria: boolean;
-	criteriaResults: ScoreCalculationRecord["criteriaResults"];
-	rulesSnapshot: ScoreCalculationRecord["rulesSnapshot"];
-	inputsSnapshot: ScoreCalculationRecord["inputsSnapshot"];
-	calculatedAt: string;
-}
-
-export interface TargetListItemDto {
-	id: string;
-	siren: string;
-	name: string;
-	entity: EntityName;
-	values: TargetFieldValues;
-	fieldMetadata: TargetFieldMetadata;
-	latestCalculation: CalculationSummaryDto | null;
-	createdAt: string;
-	updatedAt: string;
-}
-
-export interface TargetDetailDto extends TargetListItemDto {
-	calculations: CalculationSummaryDto[];
-}
-
-export interface EnrichTargetResultDto {
-	registryStatus: "ok" | "unavailable";
-	enrichedFields: CriterionKey[];
-	unavailableFields: CriterionKey[];
-	message: string;
-	target: TargetDetailDto;
-}
+export type {
+	CalculationSummaryDto,
+	EnrichTargetResultDto,
+	ImportTargetsResponseDto,
+	RecalculateAllTargetsResponseDto,
+	TargetDetailDto,
+	TargetListItemDto,
+};
 
 function extractFieldValues(record: TargetRecord): TargetFieldValues {
 	return {
@@ -204,7 +181,7 @@ export class TargetsService {
 	async importCsv(
 		csvText: string,
 		user: AuthenticatedUser,
-	): Promise<{ importedCount: number; targets: TargetListItemDto[] }> {
+	): Promise<ImportTargetsResponseDto> {
 		let parsedRows: ReturnType<typeof parseTargetsCsv>;
 		try {
 			parsedRows = parseTargetsCsv(csvText);
@@ -434,10 +411,9 @@ export class TargetsService {
 		return this.buildTargetDetail(target);
 	}
 
-	async recalculateAllForEntity(user: AuthenticatedUser): Promise<{
-		recalculatedCount: number;
-		targets: TargetListItemDto[];
-	}> {
+	async recalculateAllForEntity(
+		user: AuthenticatedUser,
+	): Promise<RecalculateAllTargetsResponseDto> {
 		const entityTargets = await this.db
 			.select()
 			.from(targets)

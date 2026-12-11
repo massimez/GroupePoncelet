@@ -2,12 +2,14 @@ import { Body, Controller, Get, Inject, Param, Patch } from "@nestjs/common";
 import {
 	ApiBearerAuth,
 	ApiCookieAuth,
+	ApiOkResponse,
 	ApiOperation,
 	ApiParam,
 	ApiResponse,
 	ApiTags,
 } from "@nestjs/swagger";
 import { CRITERION_KEYS } from "@workspace/domain";
+import { ScoringCriterionResponseDto } from "./dto/scoring-criterion-response.dto";
 import { UpdateScoringCriterionDto } from "./dto/update-scoring-criterion.dto";
 import { ScoringCriteriaService } from "./scoring-criteria.service";
 
@@ -25,8 +27,12 @@ export class ScoringCriteriaController {
 	@ApiOperation({
 		summary: "Lister les critères de notation, leurs poids et leurs seuils",
 	})
-	@ApiResponse({ status: 200, description: "Liste des critères actifs" })
-	findAll() {
+	@ApiOkResponse({
+		type: ScoringCriterionResponseDto,
+		isArray: true,
+		description: "Liste des critères actifs",
+	})
+	findAll(): Promise<ScoringCriterionResponseDto[]> {
 		return this.scoringCriteriaService.findAll();
 	}
 
@@ -40,10 +46,16 @@ export class ScoringCriteriaController {
 		enum: CRITERION_KEYS,
 		description: "Identifiant technique du critère",
 	})
-	@ApiResponse({ status: 200, description: "Critère mis à jour" })
+	@ApiOkResponse({
+		type: ScoringCriterionResponseDto,
+		description: "Critère mis à jour",
+	})
 	@ApiResponse({ status: 400, description: "Paramètres invalides" })
 	@ApiResponse({ status: 404, description: "Critère introuvable" })
-	update(@Param("key") key: string, @Body() dto: UpdateScoringCriterionDto) {
+	update(
+		@Param("key") key: string,
+		@Body() dto: UpdateScoringCriterionDto,
+	): Promise<ScoringCriterionResponseDto> {
 		return this.scoringCriteriaService.update(key, dto);
 	}
 }

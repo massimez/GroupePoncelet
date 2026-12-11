@@ -6,6 +6,7 @@
 		"build": "tsc --noEmit",
 		"check-types": "tsc --noEmit",
 		"dev": "bun --watch src/main.ts",
+		"openapi:export": "bun src/export-openapi.ts",
 		"start": "bun src/main.ts",
 		"test": "bun test"
 	},

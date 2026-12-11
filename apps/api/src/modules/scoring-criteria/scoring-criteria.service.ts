@@ -4,11 +4,7 @@ import {
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common";
-import {
-	type Database,
-	type ScoringCriterionRecord,
-	scoringCriteria,
-} from "@workspace/db";
+import { type Database, scoringCriteria } from "@workspace/db";
 import {
 	CRITERION_KEYS,
 	isCriterionKey,
@@ -17,25 +13,18 @@ import {
 } from "@workspace/domain";
 import { eq } from "drizzle-orm";
 import { DATABASE_TOKEN } from "../../core/database/database.module";
+import type { ScoringCriterionResponseDto } from "./dto/scoring-criterion-response.dto";
 import type { UpdateScoringCriterionDto } from "./dto/update-scoring-criterion.dto";
-
-export interface ScoringCriterionResponse {
-	key: ScoringCriterionRecord["key"];
-	label: string;
-	weight: number;
-	rule: RuleConfig;
-	updatedAt: string;
-}
 
 @Injectable()
 export class ScoringCriteriaService {
 	constructor(@Inject(DATABASE_TOKEN) private readonly db: Database) {}
 
-	async findAll(): Promise<ScoringCriterionResponse[]> {
+	async findAll(): Promise<ScoringCriterionResponseDto[]> {
 		const rows = await this.db.select().from(scoringCriteria);
 		const byKey = new Map(rows.map((row) => [row.key, row]));
 
-		const ordered: ScoringCriterionResponse[] = [];
+		const ordered: ScoringCriterionResponseDto[] = [];
 		for (const key of CRITERION_KEYS) {
 			const row = byKey.get(key);
 			if (row) {
@@ -64,7 +53,7 @@ export class ScoringCriteriaService {
 	async update(
 		rawKey: string,
 		dto: UpdateScoringCriterionDto,
-	): Promise<ScoringCriterionResponse> {
+	): Promise<ScoringCriterionResponseDto> {
 		if (!isCriterionKey(rawKey)) {
 			throw new NotFoundException(`Critère inconnu : "${rawKey}".`);
 		}

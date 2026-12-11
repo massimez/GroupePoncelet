@@ -18,6 +18,7 @@ import {
 	ApiBody,
 	ApiConsumes,
 	ApiCookieAuth,
+	ApiOkResponse,
 	ApiOperation,
 	ApiParam,
 	ApiResponse,
@@ -25,7 +26,15 @@ import {
 } from "@nestjs/swagger";
 import type { AuthenticatedUser } from "../../core/auth/auth.types";
 import { CurrentUser } from "../../core/auth/current-user.decorator";
-import { EnrichTargetDto, ImportTargetsCsvDto } from "./dto/target.dto";
+import {
+	EnrichTargetDto,
+	EnrichTargetResultDto,
+	ImportTargetsCsvDto,
+	ImportTargetsResponseDto,
+	RecalculateAllTargetsResponseDto,
+	TargetDetailDto,
+	TargetListItemDto,
+} from "./dto/target.dto";
 import { TargetsService } from "./targets.service";
 
 @ApiTags("Cibles d'acquisition")
@@ -42,11 +51,14 @@ export class TargetsController {
 		summary:
 			"Lister les cibles de l'entité de l'utilisateur triées par score décroissant",
 	})
-	@ApiResponse({
-		status: 200,
+	@ApiOkResponse({
+		type: TargetListItemDto,
+		isArray: true,
 		description: "Liste des cibles avec dernier score et complétude",
 	})
-	findAll(@CurrentUser() user: AuthenticatedUser) {
+	findAll(
+		@CurrentUser() user: AuthenticatedUser,
+	): Promise<TargetListItemDto[]> {
 		return this.targetsService.findAllForEntity(user.entity);
 	}
 
@@ -62,7 +74,10 @@ export class TargetsController {
 		type: ImportTargetsCsvDto,
 		required: false,
 	})
-	@ApiResponse({ status: 200, description: "Cibles importées et notées" })
+	@ApiOkResponse({
+		type: ImportTargetsResponseDto,
+		description: "Cibles importées et notées",
+	})
 	@ApiResponse({ status: 400, description: "Format CSV invalide" })
 	@ApiResponse({
 		status: 403,
@@ -72,7 +87,7 @@ export class TargetsController {
 		@CurrentUser() user: AuthenticatedUser,
 		@Body() dto: ImportTargetsCsvDto,
 		@UploadedFile() file?: { buffer: Buffer },
-	) {
+	): Promise<ImportTargetsResponseDto> {
 		const csvContent = file ? file.buffer.toString("utf-8") : dto?.csv;
 		if (!csvContent || csvContent.trim().length === 0) {
 			throw new BadRequestException(
@@ -88,8 +103,13 @@ export class TargetsController {
 		summary:
 			"Recalculer toutes les cibles de l'entité de l'utilisateur avec les paramètres actifs",
 	})
-	@ApiResponse({ status: 200, description: "Recalcul global effectué" })
-	recalculateAll(@CurrentUser() user: AuthenticatedUser) {
+	@ApiOkResponse({
+		type: RecalculateAllTargetsResponseDto,
+		description: "Recalcul global effectué",
+	})
+	recalculateAll(
+		@CurrentUser() user: AuthenticatedUser,
+	): Promise<RecalculateAllTargetsResponseDto> {
 		return this.targetsService.recalculateAllForEntity(user);
 	}
 
@@ -99,7 +119,10 @@ export class TargetsController {
 			"Récupérer le détail d'une cible, la provenance de chaque critère et l'historique des calculs",
 	})
 	@ApiParam({ name: "id", format: "uuid" })
-	@ApiResponse({ status: 200, description: "Détail complet de la cible" })
+	@ApiOkResponse({
+		type: TargetDetailDto,
+		description: "Détail complet de la cible",
+	})
 	@ApiResponse({
 		status: 403,
 		description: "Cible appartenant à une autre entité",
@@ -108,7 +131,7 @@ export class TargetsController {
 	findOne(
 		@Param("id", ParseUUIDPipe) id: string,
 		@CurrentUser() user: AuthenticatedUser,
-	) {
+	): Promise<TargetDetailDto> {
 		return this.targetsService.findOneForEntity(id, user.entity);
 	}
 
@@ -119,8 +142,8 @@ export class TargetsController {
 			"Enrichir les champs vides (effectif, résultat net) depuis le registre externe sans écraser l'existant",
 	})
 	@ApiParam({ name: "id", format: "uuid" })
-	@ApiResponse({
-		status: 200,
+	@ApiOkResponse({
+		type: EnrichTargetResultDto,
 		description:
 			"Enrichissement traité (succès ou panne gérée avec marquage indisponible)",
 	})
@@ -133,7 +156,7 @@ export class TargetsController {
 		@Param("id", ParseUUIDPipe) id: string,
 		@CurrentUser() user: AuthenticatedUser,
 		@Body() dto?: EnrichTargetDto,
-	) {
+	): Promise<EnrichTargetResultDto> {
 		return this.targetsService.enrichTarget(
 			id,
 			user,
@@ -148,7 +171,10 @@ export class TargetsController {
 			"Recalculer le score d'une cible avec les règles courantes et archiver un nouveau snapshot",
 	})
 	@ApiParam({ name: "id", format: "uuid" })
-	@ApiResponse({ status: 200, description: "Nouveau calcul enregistré" })
+	@ApiOkResponse({
+		type: TargetDetailDto,
+		description: "Nouveau calcul enregistré",
+	})
 	@ApiResponse({
 		status: 403,
 		description: "Cible appartenant à une autre entité",
@@ -157,7 +183,7 @@ export class TargetsController {
 	recalculateOne(
 		@Param("id", ParseUUIDPipe) id: string,
 		@CurrentUser() user: AuthenticatedUser,
-	) {
+	): Promise<TargetDetailDto> {
 		return this.targetsService.recalculateTarget(id, user);
 	}
 }
