@@ -48,6 +48,9 @@
 	},
 	"javascript": {
 		"globals": ["Bun"],
+		"parser": {
+			"unsafeParameterDecoratorsEnabled": true
+		},
 		"formatter": {
 			"quoteStyle": "double"
 		}

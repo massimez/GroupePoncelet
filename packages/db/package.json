@@ -10,6 +10,14 @@
 		"./schema": {
 			"types": "./src/schema/index.ts",
 			"import": "./src/schema/index.ts"
+		},
+		"./migrate": {
+			"types": "./src/migrate.ts",
+			"import": "./src/migrate.ts"
+		},
+		"./seed": {
+			"types": "./src/seed.ts",
+			"import": "./src/seed.ts"
 		}
 	},
 	"scripts": {
