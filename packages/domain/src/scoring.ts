@@ -28,7 +28,7 @@ function isMissingValue(value: number | string | null | undefined): boolean {
 
 export function evaluateRule(
 	value: number | string,
-	rule: RuleConfig
+	rule: RuleConfig,
 ): boolean {
 	switch (rule.type) {
 		case "range":
@@ -67,7 +67,7 @@ export function evaluateRule(
 
 export function buildInputsSnapshot(
 	values: TargetFieldValues,
-	metadata: TargetFieldMetadata
+	metadata: TargetFieldMetadata,
 ): ScoringInputsSnapshot {
 	const snapshot = {} as ScoringInputsSnapshot;
 
@@ -86,7 +86,7 @@ export function buildInputsSnapshot(
 
 export function computeScore(
 	inputs: ScoringInputsSnapshot,
-	rules: readonly ScoringCriterionRule[]
+	rules: readonly ScoringCriterionRule[],
 ): ScoreComputationResult {
 	let matchedWeight = 0;
 	let knownWeight = 0;
@@ -147,11 +147,11 @@ export function computeScore(
 }
 
 export function replayCalculation(
-	recorded: RecordedCalculationSnapshot
+	recorded: RecordedCalculationSnapshot,
 ): ReplayVerificationResult {
 	const recomputed = computeScore(
 		recorded.inputsSnapshot,
-		recorded.rulesSnapshot
+		recorded.rulesSnapshot,
 	);
 
 	const sameCriteria =
@@ -181,7 +181,7 @@ export function replayCalculation(
 export function formatScoreSummary(
 	score: number | null,
 	completeness: number,
-	hasUnavailableCriteria: boolean
+	hasUnavailableCriteria: boolean,
 ): string {
 	if (score === null) {
 		return hasUnavailableCriteria

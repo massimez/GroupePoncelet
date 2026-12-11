@@ -52,11 +52,6 @@
 			"quoteStyle": "double"
 		}
 	},
-	"css": {
-		"parser": {
-			"tailwindDirectives": true
-		}
-	},
 	"overrides": [
 		{
 			"includes": ["apps/api/**/*.ts"],

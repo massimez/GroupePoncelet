@@ -16,7 +16,7 @@ import {
 
 function makeInputs(
 	values: Partial<TargetFieldValues>,
-	metadataOverrides: Partial<TargetFieldMetadata> = {}
+	metadataOverrides: Partial<TargetFieldMetadata> = {},
 ) {
 	const fullValues: TargetFieldValues = {
 		chiffre_affaires: null,
@@ -78,11 +78,11 @@ describe("computeScore", () => {
 				region: "Grand Est",
 				resultat_net: 1,
 			}),
-			DEFAULT_SCORING_RULES
+			DEFAULT_SCORING_RULES,
 		);
 		expect(atLowerAndUpperBounds.score).toBe(100);
 		expect(
-			atLowerAndUpperBounds.criteriaResults.every((c) => c.status === "match")
+			atLowerAndUpperBounds.criteriaResults.every((c) => c.status === "match"),
 		).toBe(true);
 
 		const atUpperBounds = computeScore(
@@ -93,7 +93,7 @@ describe("computeScore", () => {
 				region: "grand est",
 				resultat_net: 0.01,
 			}),
-			DEFAULT_SCORING_RULES
+			DEFAULT_SCORING_RULES,
 		);
 		expect(atUpperBounds.score).toBe(100);
 
@@ -105,12 +105,12 @@ describe("computeScore", () => {
 				region: "Île-de-France",
 				resultat_net: 0,
 			}),
-			DEFAULT_SCORING_RULES
+			DEFAULT_SCORING_RULES,
 		);
 		expect(justOutsideBounds.score).toBe(0);
 		expect(justOutsideBounds.completeness).toBe(100);
 		expect(
-			justOutsideBounds.criteriaResults.every((c) => c.status === "no_match")
+			justOutsideBounds.criteriaResults.every((c) => c.status === "no_match"),
 		).toBe(true);
 
 		const aboveUpperBounds = computeScore(
@@ -121,7 +121,7 @@ describe("computeScore", () => {
 				region: "Hauts-de-France",
 				resultat_net: -1,
 			}),
-			DEFAULT_SCORING_RULES
+			DEFAULT_SCORING_RULES,
 		);
 		expect(aboveUpperBounds.score).toBe(0);
 	});
@@ -136,7 +136,7 @@ describe("computeScore", () => {
 		expect(result.totalWeight).toBe(100);
 		expect(result.hasUnavailableCriteria).toBe(false);
 		expect(result.criteriaResults.every((c) => c.status === "unknown")).toBe(
-			true
+			true,
 		);
 	});
 
@@ -152,7 +152,7 @@ describe("computeScore", () => {
 			{
 				effectif: { origin: null, updatedAt: null, unavailable: true },
 				resultat_net: { origin: null, updatedAt: null, unavailable: true },
-			}
+			},
 		);
 
 		const result = computeScore(inputs, DEFAULT_SCORING_RULES);
@@ -162,7 +162,7 @@ describe("computeScore", () => {
 		expect(result.hasUnavailableCriteria).toBe(true);
 
 		const byKey = Object.fromEntries(
-			result.criteriaResults.map((c) => [c.key, c.status])
+			result.criteriaResults.map((c) => [c.key, c.status]),
 		);
 		expect(byKey.chiffre_affaires).toBe("unknown");
 		expect(byKey.effectif).toBe("unavailable");
@@ -180,7 +180,7 @@ describe("computeScore", () => {
 				naf: { origin: null, updatedAt: null, unavailable: true },
 				region: { origin: null, updatedAt: null, unavailable: true },
 				resultat_net: { origin: null, updatedAt: null, unavailable: true },
-			}
+			},
 		);
 
 		const result = computeScore(inputs, DEFAULT_SCORING_RULES);
@@ -204,7 +204,7 @@ describe("computeScore", () => {
 
 		// Simulate changing live weights later
 		const updatedRules: ScoringCriterionRule[] = DEFAULT_SCORING_RULES.map(
-			(r) => (r.key === "naf" ? { ...r, weight: 80 } : r)
+			(r) => (r.key === "naf" ? { ...r, weight: 80 } : r),
 		);
 		const recalculatedWithNewRules = computeScore(inputsSnapshot, updatedRules);
 		expect(recalculatedWithNewRules.score).not.toBe(original.score);
@@ -226,13 +226,13 @@ describe("computeScore", () => {
 
 	test("formats score summary with completeness in French", () => {
 		expect(formatScoreSummary(84.2, 71.1, false)).toBe(
-			"84 % calculé sur 71 % des critères"
+			"84 % calculé sur 71 % des critères",
 		);
 		expect(formatScoreSummary(null, 0, false)).toBe(
-			"Non calculable (0 % des critères)"
+			"Non calculable (0 % des critères)",
 		);
 		expect(formatScoreSummary(null, 0, true)).toBe(
-			"Non calculable (0 % des critères — source indisponible)"
+			"Non calculable (0 % des critères — source indisponible)",
 		);
 	});
 });

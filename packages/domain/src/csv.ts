@@ -62,7 +62,7 @@ function parseOptionalNumber(
 	raw: string,
 	columnName: string,
 	lineNumber: number,
-	options: { integerOnly?: boolean } = {}
+	options: { integerOnly?: boolean } = {},
 ): number | null {
 	const trimmed = raw.trim();
 	if (trimmed.length === 0) {
@@ -71,12 +71,12 @@ function parseOptionalNumber(
 	const parsed = Number(trimmed);
 	if (!Number.isFinite(parsed)) {
 		throw new CsvParseError(
-			`Ligne ${lineNumber} : valeur numérique invalide pour "${columnName}" ("${trimmed}").`
+			`Ligne ${lineNumber} : valeur numérique invalide pour "${columnName}" ("${trimmed}").`,
 		);
 	}
 	if (options.integerOnly && !Number.isInteger(parsed)) {
 		throw new CsvParseError(
-			`Ligne ${lineNumber} : "${columnName}" doit être un entier ("${trimmed}").`
+			`Ligne ${lineNumber} : "${columnName}" doit être un entier ("${trimmed}").`,
 		);
 	}
 	return parsed;
@@ -96,7 +96,7 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 
 	if (rawLines.length < 2) {
 		throw new CsvParseError(
-			"Le CSV doit contenir une ligne d'en-tête et au moins une cible."
+			"Le CSV doit contenir une ligne d'en-tête et au moins une cible.",
 		);
 	}
 
@@ -106,14 +106,16 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 	}
 
 	const headers = splitCsvLine(headerLine).map((header) =>
-		header.toLowerCase()
+		header.toLowerCase(),
 	);
 	const headerIndex = new Map<CsvHeader, number>();
 
 	for (const required of REQUIRED_HEADERS) {
 		const idx = headers.indexOf(required);
 		if (idx === -1) {
-			throw new CsvParseError(`Colonne CSV obligatoire manquante : ${required}`);
+			throw new CsvParseError(
+				`Colonne CSV obligatoire manquante : ${required}`,
+			);
 		}
 		headerIndex.set(required, idx);
 	}
@@ -135,7 +137,7 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 		const siren = cell("siren");
 		if (!SIREN_REGEX.test(siren)) {
 			throw new CsvParseError(
-				`Ligne ${lineNumber} : SIREN invalide ("${siren}"). 9 chiffres attendus.`
+				`Ligne ${lineNumber} : SIREN invalide ("${siren}"). 9 chiffres attendus.`,
 			);
 		}
 
@@ -147,7 +149,7 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 		const entityRaw = cell("entite");
 		if (!isEntityName(entityRaw)) {
 			throw new CsvParseError(
-				`Ligne ${lineNumber} : entité invalide ("${entityRaw}"). Valeurs autorisées : ${ENTITIES.join(", ")}.`
+				`Ligne ${lineNumber} : entité invalide ("${entityRaw}"). Valeurs autorisées : ${ENTITIES.join(", ")}.`,
 			);
 		}
 
@@ -155,7 +157,7 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 			chiffre_affaires: parseOptionalNumber(
 				cell("chiffre_affaires"),
 				"chiffre_affaires",
-				lineNumber
+				lineNumber,
 			),
 			effectif: parseOptionalNumber(cell("effectif"), "effectif", lineNumber, {
 				integerOnly: true,
@@ -165,7 +167,7 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 			resultat_net: parseOptionalNumber(
 				cell("resultat_net"),
 				"resultat_net",
-				lineNumber
+				lineNumber,
 			),
 		};
 
