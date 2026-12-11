@@ -52,8 +52,7 @@ export default function DashboardPage() {
 		}
 	}, [isSessionPending, router, session]);
 
-	const userEntityRaw = (session?.user as { entity?: string } | undefined)
-		?.entity;
+	const userEntityRaw = session?.user.entity;
 	const userEntity =
 		userEntityRaw && isEntityName(userEntityRaw) ? userEntityRaw : null;
 
@@ -257,7 +256,7 @@ export default function DashboardPage() {
 						</Card>
 					) : targetsQuery.isError ? (
 						<div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-							{(targetsQuery.error as Error).message}
+							{targetsQuery.error.message}
 						</div>
 					) : targets.length === 0 ? (
 						<Card>

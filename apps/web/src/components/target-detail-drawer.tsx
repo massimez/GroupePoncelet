@@ -57,17 +57,29 @@ export function TargetDetailDrawer({
 
 	const detailQuery = useQuery({
 		queryKey: ["target-detail", targetId],
-		queryFn: () => fetchTargetDetail(targetId as string),
+		queryFn: () => {
+			if (!targetId) {
+				throw new Error("Aucune cible sélectionnée.");
+			}
+			return fetchTargetDetail(targetId);
+		},
 		enabled: open && Boolean(targetId),
 	});
 
 	const enrichMutation = useMutation({
-		mutationFn: () => enrichTarget(targetId as string, simulateFailure),
+		mutationFn: () => {
+			if (!targetId) {
+				throw new Error("Aucune cible sélectionnée.");
+			}
+			return enrichTarget(targetId, simulateFailure);
+		},
 		onSuccess: (result) => {
 			queryClient.setQueryData(["target-detail", targetId], result.target);
 			queryClient.invalidateQueries({ queryKey: ["targets"] });
 			if (result.registryStatus === "unavailable") {
 				toast.warning(result.message);
+			} else if (result.registryStatus === "not_found") {
+				toast.info(result.message);
 			} else {
 				toast.success(result.message);
 			}
@@ -78,7 +90,12 @@ export function TargetDetailDrawer({
 	});
 
 	const recalculateMutation = useMutation({
-		mutationFn: () => recalculateTarget(targetId as string),
+		mutationFn: () => {
+			if (!targetId) {
+				throw new Error("Aucune cible sélectionnée.");
+			}
+			return recalculateTarget(targetId);
+		},
 		onSuccess: (updated) => {
 			queryClient.setQueryData(["target-detail", targetId], updated);
 			queryClient.invalidateQueries({ queryKey: ["targets"] });
@@ -132,7 +149,7 @@ export function TargetDetailDrawer({
 					</div>
 				) : detailQuery.isError ? (
 					<div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-						{(detailQuery.error as Error).message}
+						{detailQuery.error.message}
 					</div>
 				) : target ? (
 					<div className="flex flex-col gap-6 pb-6">

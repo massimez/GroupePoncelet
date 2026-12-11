@@ -56,6 +56,80 @@ interface ScoringSettingsDialogProps {
 	onOpenChange: (open: boolean) => void;
 }
 
+function parseRequiredNumber(raw: string, fieldLabel: string): number {
+	const trimmed = raw.trim();
+	if (trimmed.length === 0) {
+		throw new Error(`Le champ « ${fieldLabel} » est requis.`);
+	}
+	const parsed = Number(trimmed);
+	if (!Number.isFinite(parsed)) {
+		throw new Error(`Valeur numérique invalide pour « ${fieldLabel} ».`);
+	}
+	return parsed;
+}
+
+function buildValidatedPayload(
+	item: ScoringCriterionItem,
+	draft: DraftCriterion,
+): UpdateCriterionPayload | null {
+	const weight = parseRequiredNumber(draft.weight, `${item.label} (poids)`);
+	if (!Number.isInteger(weight) || weight < 0 || weight > 1000) {
+		throw new Error(
+			`Le poids de « ${item.label} » doit être un entier entre 0 et 1000.`,
+		);
+	}
+
+	const payload: UpdateCriterionPayload = { weight };
+	let changed = weight !== item.weight;
+
+	if (item.rule.type === "range") {
+		const min = parseRequiredNumber(draft.min, `${item.label} (seuil min)`);
+		const max = parseRequiredNumber(draft.max, `${item.label} (seuil max)`);
+		if (min > max) {
+			throw new Error(
+				`Pour « ${item.label} », le seuil minimum ne peut pas dépasser le seuil maximum.`,
+			);
+		}
+		payload.min = min;
+		payload.max = max;
+		changed = changed || min !== item.rule.min || max !== item.rule.max;
+	} else if (item.rule.type === "prefix_list") {
+		const prefixes = draft.prefixes
+			.split(",")
+			.map((p) => p.trim().toUpperCase())
+			.filter((p) => p.length > 0);
+		if (prefixes.length === 0) {
+			throw new Error(
+				`Pour « ${item.label} », au moins un préfixe est requis.`,
+			);
+		}
+		const existingPrefixes = item.rule.prefixes;
+		payload.prefixes = prefixes;
+		changed =
+			changed ||
+			prefixes.length !== existingPrefixes.length ||
+			prefixes.some((prefix, index) => prefix !== existingPrefixes[index]);
+	} else if (item.rule.type === "equals") {
+		const value = draft.value.trim();
+		if (value.length === 0) {
+			throw new Error(
+				`Pour « ${item.label} », la valeur attendue ne peut pas être vide.`,
+			);
+		}
+		payload.value = value;
+		changed = changed || value !== item.rule.value;
+	} else if (item.rule.type === "gt") {
+		const threshold = parseRequiredNumber(
+			draft.threshold,
+			`${item.label} (seuil)`,
+		);
+		payload.threshold = threshold;
+		changed = changed || threshold !== item.rule.threshold;
+	}
+
+	return changed ? payload : null;
+}
+
 export function ScoringSettingsDialog({
 	open,
 	onOpenChange,
@@ -80,28 +154,24 @@ export function ScoringSettingsDialog({
 	const saveMutation = useMutation({
 		mutationFn: async (recalculateAfter: boolean) => {
 			const items = criteriaQuery.data ?? [];
+			const pendingUpdates: Array<{
+				key: CriterionKey;
+				payload: UpdateCriterionPayload;
+			}> = [];
+
 			for (const item of items) {
 				const draft = drafts[item.key];
 				if (!draft) {
 					continue;
 				}
-				const payload: UpdateCriterionPayload = {
-					weight: Number.parseInt(draft.weight, 10),
-				};
-				if (item.rule.type === "range") {
-					payload.min = Number(draft.min);
-					payload.max = Number(draft.max);
-				} else if (item.rule.type === "prefix_list") {
-					payload.prefixes = draft.prefixes
-						.split(",")
-						.map((p) => p.trim())
-						.filter((p) => p.length > 0);
-				} else if (item.rule.type === "equals") {
-					payload.value = draft.value.trim();
-				} else if (item.rule.type === "gt") {
-					payload.threshold = Number(draft.threshold);
+				const payload = buildValidatedPayload(item, draft);
+				if (payload) {
+					pendingUpdates.push({ key: item.key, payload });
 				}
-				await updateScoringCriterion(item.key, payload);
+			}
+
+			for (const update of pendingUpdates) {
+				await updateScoringCriterion(update.key, update.payload);
 			}
 			if (recalculateAfter) {
 				await recalculateAllTargets();

@@ -14,6 +14,8 @@ const HOP_BY_HOP_HEADERS = new Set([
 	"accept-encoding",
 ]);
 
+const PROXY_TIMEOUT_MS = 15_000;
+
 function getInternalApiBaseUrl(): string {
 	return (process.env.INTERNAL_API_URL ?? "http://localhost:3001").replace(
 		/\/+$/,
@@ -40,12 +42,21 @@ async function proxyRequest(
 	const hasBody = request.method !== "GET" && request.method !== "HEAD";
 	const body = hasBody ? await request.arrayBuffer() : undefined;
 
-	const upstreamResponse = await fetch(targetUrl, {
-		method: request.method,
-		headers: forwardHeaders,
-		body,
-		redirect: "manual",
-	});
+	let upstreamResponse: Response;
+	try {
+		upstreamResponse = await fetch(targetUrl, {
+			method: request.method,
+			headers: forwardHeaders,
+			body,
+			redirect: "manual",
+			signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
+		});
+	} catch {
+		return Response.json(
+			{ message: "L'API backend est temporairement inaccessible." },
+			{ status: 502 },
+		);
+	}
 
 	const responseHeaders = new Headers();
 	upstreamResponse.headers.forEach((value, key) => {
