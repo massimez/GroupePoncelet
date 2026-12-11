@@ -8,8 +8,9 @@ export interface RegistryRecord {
 }
 
 export type RegistryFetchResult =
-	| { ok: true; data: RegistryRecord }
-	| { ok: false; reason: string };
+	| { status: "ok"; data: RegistryRecord }
+	| { status: "not_found"; reason: string }
+	| { status: "unavailable"; reason: string };
 
 @Injectable()
 export class RegistryClientService {
@@ -46,9 +47,16 @@ export class RegistryClientService {
 				signal: AbortSignal.timeout(this.getTimeoutMs()),
 			});
 
+			if (response.status === 404) {
+				return {
+					status: "not_found",
+					reason: `Entreprise introuvable dans le registre (SIREN ${siren})`,
+				};
+			}
+
 			if (!response.ok) {
 				return {
-					ok: false,
+					status: "unavailable",
 					reason: `Le registre a répondu avec le statut HTTP ${response.status}`,
 				};
 			}
@@ -61,13 +69,13 @@ export class RegistryClientService {
 				!Number.isFinite(payload.resultat_net)
 			) {
 				return {
-					ok: false,
+					status: "unavailable",
 					reason: "Réponse invalide du registre externe",
 				};
 			}
 
 			return {
-				ok: true,
+				status: "ok",
 				data: {
 					siren: typeof payload.siren === "string" ? payload.siren : siren,
 					effectif: Math.trunc(payload.effectif),
@@ -83,7 +91,7 @@ export class RegistryClientService {
 				error instanceof Error
 					? error.message
 					: "Erreur réseau lors de l'appel au registre externe";
-			return { ok: false, reason };
+			return { status: "unavailable", reason };
 		}
 	}
 }

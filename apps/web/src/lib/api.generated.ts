@@ -348,7 +348,7 @@ export interface components {
         };
         EnrichTargetResultDto: {
             /** @enum {string} */
-            registryStatus: "ok" | "unavailable";
+            registryStatus: "ok" | "not_found" | "unavailable";
             enrichedFields: ("chiffre_affaires" | "effectif" | "naf" | "region" | "resultat_net")[];
             unavailableFields: ("chiffre_affaires" | "effectif" | "naf" | "region" | "resultat_net")[];
             message: string;

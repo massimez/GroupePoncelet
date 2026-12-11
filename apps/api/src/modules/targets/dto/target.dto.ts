@@ -115,8 +115,8 @@ export class TargetDetailDto extends TargetListItemDto {
 }
 
 export class EnrichTargetResultDto {
-	@ApiProperty({ type: String, enum: ["ok", "unavailable"] })
-	registryStatus!: "ok" | "unavailable";
+	@ApiProperty({ type: String, enum: ["ok", "not_found", "unavailable"] })
+	registryStatus!: "ok" | "not_found" | "unavailable";
 
 	@ApiProperty({ type: [String], enum: CRITERION_KEYS })
 	enrichedFields!: CriterionKey[];

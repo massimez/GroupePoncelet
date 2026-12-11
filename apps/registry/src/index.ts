@@ -32,14 +32,6 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
 	res.end(JSON.stringify(body));
 }
 
-function buildFallbackRecord(siren: string): RegistryCompanyRecord {
-	const seed = Number.parseInt(siren.slice(-4), 10);
-	const effectif = 6 + (seed % 25);
-	const resultat_net =
-		seed % 3 === 0 ? -(10_000 + (seed % 40_000)) : 25_000 + (seed % 90_000);
-	return { effectif, resultat_net };
-}
-
 export function createRegistryServer() {
 	const failureRate = parseFailureRate();
 
@@ -79,7 +71,14 @@ export function createRegistryServer() {
 			return;
 		}
 
-		const record = KNOWN_COMPANIES[siren] ?? buildFallbackRecord(siren);
+		const record = KNOWN_COMPANIES[siren];
+		if (!record) {
+			sendJson(res, 404, {
+				error: "Entreprise introuvable dans le registre",
+				siren,
+			});
+			return;
+		}
 		sendJson(res, 200, {
 			siren,
 			effectif: record.effectif,

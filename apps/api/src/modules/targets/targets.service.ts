@@ -50,6 +50,9 @@ export type {
 	TargetListItemDto,
 };
 
+type DbTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type DbExecutor = Database | DbTransaction;
+
 function extractFieldValues(record: TargetRecord): TargetFieldValues {
 	return {
 		chiffre_affaires: record.revenue,
@@ -150,18 +153,19 @@ export class TargetsService {
 		}
 
 		const targetIds = entityTargets.map((target) => target.id);
-		const allCalculations = await this.db
-			.select()
+		const latestCalculations = await this.db
+			.selectDistinctOn([scoreCalculations.targetId])
 			.from(scoreCalculations)
 			.where(inArray(scoreCalculations.targetId, targetIds))
-			.orderBy(desc(scoreCalculations.calculatedAt));
+			.orderBy(
+				scoreCalculations.targetId,
+				desc(scoreCalculations.calculatedAt),
+				desc(scoreCalculations.id),
+			);
 
-		const latestByTargetId = new Map<string, ScoreCalculationRecord>();
-		for (const calc of allCalculations) {
-			if (!latestByTargetId.has(calc.targetId)) {
-				latestByTargetId.set(calc.targetId, calc);
-			}
-		}
+		const latestByTargetId = new Map<string, ScoreCalculationRecord>(
+			latestCalculations.map((calc) => [calc.targetId, calc]),
+		);
 
 		return entityTargets
 			.map((target) =>
@@ -201,91 +205,94 @@ export class TargetsService {
 		}
 
 		const sirens = parsedRows.map((row) => row.siren);
-		const existingBySiren = new Map<string, TargetRecord>();
-		if (sirens.length > 0) {
-			const existingRows = await this.db
-				.select()
-				.from(targets)
-				.where(inArray(targets.siren, sirens));
-			for (const existing of existingRows) {
-				if (existing.entity !== user.entity) {
-					throw new ForbiddenException(
-						`Import refusé : le SIREN ${existing.siren} appartient déjà à une autre entité.`,
-					);
-				}
-				existingBySiren.set(existing.siren, existing);
-			}
-		}
-
 		const activeRules = await this.scoringCriteriaService.getActiveRules();
 		const importedAt = new Date().toISOString();
 
-		for (const row of parsedRows) {
-			const existing = existingBySiren.get(row.siren);
-			const metadata = existing
-				? structuredClone(existing.fieldMetadata)
-				: createEmptyFieldMetadata();
-
-			for (const key of CRITERION_KEYS) {
-				if (row.values[key] !== null) {
-					metadata[key] = {
-						origin: "csv",
-						updatedAt: importedAt,
-						unavailable: false,
-					};
-				} else if (!existing) {
-					metadata[key] = {
-						origin: null,
-						updatedAt: null,
-						unavailable: false,
-					};
+		await this.db.transaction(async (tx) => {
+			const existingBySiren = new Map<string, TargetRecord>();
+			if (sirens.length > 0) {
+				const existingRows = await tx
+					.select()
+					.from(targets)
+					.where(inArray(targets.siren, sirens));
+				for (const existing of existingRows) {
+					if (existing.entity !== user.entity) {
+						throw new ForbiddenException(
+							`Import refusé : le SIREN ${existing.siren} appartient déjà à une autre entité.`,
+						);
+					}
+					existingBySiren.set(existing.siren, existing);
 				}
 			}
 
-			let savedTarget: TargetRecord | undefined;
-			if (existing) {
-				const [updated] = await this.db
-					.update(targets)
-					.set({
-						name: row.name,
-						revenue: row.values.chiffre_affaires ?? existing.revenue,
-						headcount: row.values.effectif ?? existing.headcount,
-						nafCode: row.values.naf ?? existing.nafCode,
-						region: row.values.region ?? existing.region,
-						netIncome: row.values.resultat_net ?? existing.netIncome,
-						fieldMetadata: metadata,
-						updatedAt: new Date(),
-					})
-					.where(eq(targets.id, existing.id))
-					.returning();
-				savedTarget = updated;
-			} else {
-				const [inserted] = await this.db
-					.insert(targets)
-					.values({
-						siren: row.siren,
-						name: row.name,
-						entity: user.entity,
-						revenue: row.values.chiffre_affaires,
-						headcount: row.values.effectif,
-						nafCode: row.values.naf,
-						region: row.values.region,
-						netIncome: row.values.resultat_net,
-						fieldMetadata: metadata,
-					})
-					.returning();
-				savedTarget = inserted;
-			}
+			for (const row of parsedRows) {
+				const existing = existingBySiren.get(row.siren);
+				const metadata = existing
+					? structuredClone(existing.fieldMetadata)
+					: createEmptyFieldMetadata();
 
-			if (savedTarget) {
-				await this.persistCalculationSnapshot(
-					savedTarget,
-					activeRules,
-					user.id,
-					"import",
-				);
+				for (const key of CRITERION_KEYS) {
+					if (row.values[key] !== null) {
+						metadata[key] = {
+							origin: "csv",
+							updatedAt: importedAt,
+							unavailable: false,
+						};
+					} else if (!existing) {
+						metadata[key] = {
+							origin: null,
+							updatedAt: null,
+							unavailable: false,
+						};
+					}
+				}
+
+				let savedTarget: TargetRecord | undefined;
+				if (existing) {
+					const [updated] = await tx
+						.update(targets)
+						.set({
+							name: row.name,
+							revenue: row.values.chiffre_affaires ?? existing.revenue,
+							headcount: row.values.effectif ?? existing.headcount,
+							nafCode: row.values.naf ?? existing.nafCode,
+							region: row.values.region ?? existing.region,
+							netIncome: row.values.resultat_net ?? existing.netIncome,
+							fieldMetadata: metadata,
+							updatedAt: new Date(),
+						})
+						.where(eq(targets.id, existing.id))
+						.returning();
+					savedTarget = updated;
+				} else {
+					const [inserted] = await tx
+						.insert(targets)
+						.values({
+							siren: row.siren,
+							name: row.name,
+							entity: user.entity,
+							revenue: row.values.chiffre_affaires,
+							headcount: row.values.effectif,
+							nafCode: row.values.naf,
+							region: row.values.region,
+							netIncome: row.values.resultat_net,
+							fieldMetadata: metadata,
+						})
+						.returning();
+					savedTarget = inserted;
+				}
+
+				if (savedTarget) {
+					await this.persistCalculationSnapshot(
+						savedTarget,
+						activeRules,
+						user.id,
+						"import",
+						tx,
+					);
+				}
 			}
-		}
+		});
 
 		const updatedList = await this.findAllForEntity(user.entity);
 		return {
@@ -311,7 +318,7 @@ export class TargetsService {
 		const enrichedFields: CriterionKey[] = [];
 		const unavailableFields: CriterionKey[] = [];
 
-		if (registryResult.ok) {
+		if (registryResult.status === "ok") {
 			if (nextHeadcount === null) {
 				nextHeadcount = registryResult.data.effectif;
 				metadata.effectif = {
@@ -329,6 +336,21 @@ export class TargetsService {
 					unavailable: false,
 				};
 				enrichedFields.push("resultat_net");
+			}
+		} else if (registryResult.status === "not_found") {
+			if (nextHeadcount === null) {
+				metadata.effectif = {
+					origin: null,
+					updatedAt: null,
+					unavailable: false,
+				};
+			}
+			if (nextNetIncome === null) {
+				metadata.resultat_net = {
+					origin: null,
+					updatedAt: null,
+					unavailable: false,
+				};
 			}
 		} else {
 			if (nextHeadcount === null) {
@@ -349,37 +371,45 @@ export class TargetsService {
 			}
 		}
 
-		const [updatedTarget] = await this.db
-			.update(targets)
-			.set({
-				headcount: nextHeadcount,
-				netIncome: nextNetIncome,
-				fieldMetadata: metadata,
-				updatedAt: new Date(),
-			})
-			.where(eq(targets.id, target.id))
-			.returning();
-
-		if (!updatedTarget) {
-			throw new NotFoundException("Cible introuvable après mise à jour.");
-		}
-
 		const activeRules = await this.scoringCriteriaService.getActiveRules();
-		await this.persistCalculationSnapshot(
-			updatedTarget,
-			activeRules,
-			user.id,
-			"enrichment",
-		);
+		const updatedTarget = await this.db.transaction(async (tx) => {
+			const [saved] = await tx
+				.update(targets)
+				.set({
+					headcount: nextHeadcount,
+					netIncome: nextNetIncome,
+					fieldMetadata: metadata,
+					updatedAt: new Date(),
+				})
+				.where(eq(targets.id, target.id))
+				.returning();
+
+			if (!saved) {
+				throw new NotFoundException("Cible introuvable après mise à jour.");
+			}
+
+			await this.persistCalculationSnapshot(
+				saved,
+				activeRules,
+				user.id,
+				"enrichment",
+				tx,
+			);
+
+			return saved;
+		});
 
 		const detail = await this.buildTargetDetail(updatedTarget);
 
 		let message: string;
-		if (registryResult.ok) {
+		if (registryResult.status === "ok") {
 			message =
 				enrichedFields.length > 0
 					? `Enrichissement réussi depuis le registre (${enrichedFields.join(", ")}).`
 					: "Aucune donnée manquante à compléter : les champs existants ont été conservés.";
+		} else if (registryResult.status === "not_found") {
+			message =
+				"Entreprise introuvable dans le registre externe. Les champs manquants restent marqués comme inconnus.";
 		} else {
 			message =
 				unavailableFields.length > 0
@@ -388,7 +418,7 @@ export class TargetsService {
 		}
 
 		return {
-			registryStatus: registryResult.ok ? "ok" : "unavailable",
+			registryStatus: registryResult.status,
 			enrichedFields,
 			unavailableFields,
 			message,
@@ -420,14 +450,17 @@ export class TargetsService {
 			.where(eq(targets.entity, user.entity));
 
 		const activeRules = await this.scoringCriteriaService.getActiveRules();
-		for (const target of entityTargets) {
-			await this.persistCalculationSnapshot(
-				target,
-				activeRules,
-				user.id,
-				"batch_recalculate",
-			);
-		}
+		await this.db.transaction(async (tx) => {
+			for (const target of entityTargets) {
+				await this.persistCalculationSnapshot(
+					target,
+					activeRules,
+					user.id,
+					"batch_recalculate",
+					tx,
+				);
+			}
+		});
 
 		const updated = await this.findAllForEntity(user.entity);
 		return {
@@ -480,6 +513,7 @@ export class TargetsService {
 		rules: readonly ScoringCriterionRule[],
 		userId: string | null,
 		triggerSource: TriggerSource,
+		executor: DbExecutor = this.db,
 	): Promise<ScoreCalculationRecord> {
 		const inputsSnapshot = buildInputsSnapshot(
 			extractFieldValues(target),
@@ -487,7 +521,7 @@ export class TargetsService {
 		);
 		const computed = computeScore(inputsSnapshot, rules);
 
-		const [inserted] = await this.db
+		const [inserted] = await executor
 			.insert(scoreCalculations)
 			.values({
 				targetId: target.id,
