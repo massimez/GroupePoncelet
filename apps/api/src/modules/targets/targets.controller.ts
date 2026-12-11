@@ -37,6 +37,8 @@ import {
 } from "./dto/target.dto";
 import { TargetsService } from "./targets.service";
 
+const MAX_CSV_UPLOAD_BYTES = 2 * 1024 * 1024;
+
 @ApiTags("Cibles d'acquisition")
 @ApiBearerAuth()
 @ApiCookieAuth("better-auth.session_token")
@@ -64,7 +66,9 @@ export class TargetsController {
 
 	@Post("import")
 	@HttpCode(HttpStatus.OK)
-	@UseInterceptors(FileInterceptor("file"))
+	@UseInterceptors(
+		FileInterceptor("file", { limits: { fileSize: MAX_CSV_UPLOAD_BYTES } }),
+	)
 	@ApiConsumes("application/json", "multipart/form-data")
 	@ApiOperation({
 		summary:

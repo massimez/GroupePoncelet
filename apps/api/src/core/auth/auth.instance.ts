@@ -21,10 +21,21 @@ function parseTrustedOrigins(): string[] {
 	);
 }
 
+function resolveAuthSecret(): string {
+	const secret = process.env.BETTER_AUTH_SECRET?.trim();
+	if (secret && secret.length > 0) {
+		return secret;
+	}
+	if (process.env.NODE_ENV === "production") {
+		throw new Error(
+			"BETTER_AUTH_SECRET environment variable is required in production",
+		);
+	}
+	return "poncelet-dev-secret-change-in-production-32chars";
+}
+
 export function createAuthInstance(db: Database) {
-	const secret =
-		process.env.BETTER_AUTH_SECRET ??
-		"poncelet-dev-secret-change-in-production-32chars";
+	const secret = resolveAuthSecret();
 	const baseURL = process.env.BETTER_AUTH_URL ?? "http://localhost:3000";
 
 	return betterAuth({
