@@ -42,28 +42,3 @@ export function createDbConnection(databaseUrl = getDatabaseUrl()): {
 		},
 	};
 }
-
-const globalForDb = globalThis as unknown as {
-	_pgClient?: postgres.Sql;
-	_drizzleDb?: Database;
-};
-
-export function getDb(): Database {
-	if (!globalForDb._drizzleDb) {
-		const { client, db } = createDbConnection();
-		globalForDb._pgClient = client;
-		globalForDb._drizzleDb = db;
-	}
-	return globalForDb._drizzleDb;
-}
-
-export async function closeDb(): Promise<void> {
-	if (globalForDb._pgClient) {
-		try {
-			await globalForDb._pgClient.end({ timeout: 5 });
-		} finally {
-			globalForDb._pgClient = undefined;
-			globalForDb._drizzleDb = undefined;
-		}
-	}
-}
