@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-poncelet_scoring}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-poncelet_scoring}",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    image: poncelet-api:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    working_dir: /app
+    command:
+      [
+        "sh",
+        "-c",
+        "bun run --cwd packages/db db:migrate && bun run --cwd packages/db db:seed",
+      ]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-poncelet_scoring}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  registry:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.registry
+    restart: unless-stopped
+    environment:
+      REGISTRY_PORT: 3002
+      FAILURE_RATE: ${FAILURE_RATE:-0}
+    ports:
+      - "3002:3002"
+
+  api:
+    image: poncelet-api:local
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      API_PORT: 3001
+      DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@postgres:5432/${POSTGRES_DB:-poncelet_scoring}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-poncelet-dev-secret-change-in-production-32chars}
+      BETTER_AUTH_URL: ${BETTER_AUTH_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      REGISTRY_URL: http://registry:3002
+      REGISTRY_TIMEOUT_MS: ${REGISTRY_TIMEOUT_MS:-2500}
+    ports:
+      - "3001:3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+      registry:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      args:
+        INTERNAL_API_URL: http://api:3001
+        NEXT_PUBLIC_APP_URL: http://localhost:3000
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      INTERNAL_API_URL: http://api:3001
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+    ports:
+      - "3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

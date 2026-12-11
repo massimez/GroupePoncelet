@@ -1,0 +1,31 @@
+FROM docker.io/oven/bun:1.4.4-alpine AS base
+WORKDIR /app
+
+FROM base AS installer
+COPY package.json bun.lock bunfig.toml turbo.json tsconfig.json ./
+COPY packages/domain/package.json ./packages/domain/package.json
+COPY packages/db/package.json ./packages/db/package.json
+COPY packages/ui/package.json ./packages/ui/package.json
+COPY apps/api/package.json ./apps/api/package.json
+COPY apps/registry/package.json ./apps/registry/package.json
+COPY apps/web/package.json ./apps/web/package.json
+
+RUN bun install --frozen-lockfile --ignore-scripts
+
+COPY packages/domain ./packages/domain
+COPY packages/db ./packages/db
+COPY apps/api ./apps/api
+
+FROM base AS runner
+ENV NODE_ENV=production
+ENV API_PORT=3001
+WORKDIR /app
+
+COPY --from=installer /app ./
+
+EXPOSE 3001
+HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=5 \
+	CMD bun -e "fetch('http://127.0.0.1:' + (process.env.API_PORT || '3001') + '/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+
+WORKDIR /app/apps/api
+CMD ["bun", "run", "src/main.ts"]

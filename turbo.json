@@ -5,15 +5,8 @@
 		"build": {
 			"dependsOn": ["^build"],
 			"inputs": ["$TURBO_DEFAULT$", ".env*"],
-			"env": [
-				"INTERNAL_API_URL",
-				"NEXT_PUBLIC_APP_URL"
-			],
-			"outputs": [
-				"dist/**",
-				".next/**",
-				"!.next/cache/**"
-			]
+			"env": ["INTERNAL_API_URL", "NEXT_PUBLIC_APP_URL"],
+			"outputs": ["dist/**", ".next/**", "!.next/cache/**"]
 		},
 		"check-types": {
 			"dependsOn": ["^check-types"]

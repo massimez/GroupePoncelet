@@ -19,12 +19,14 @@
 		"dev:api": "turbo -F @workspace/api dev",
 		"dev:registry": "turbo -F @workspace/registry dev",
 		"dev:web": "turbo -F @workspace/web dev",
+		"docker:up": "docker compose up --build",
 		"test": "turbo test"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.2.4",
 		"@types/bun": "1.2.21",
 		"@types/node": "^22.15.0",
+		"openapi-typescript": "^7.13.0",
 		"turbo": "^2.5.4",
 		"typescript": "^5.8.3"
 	},
