@@ -57,4 +57,13 @@ describe("parseTargetsCsv", () => {
 
 		expect(() => parseTargetsCsv(badNumberCsv)).toThrow(CsvParseError);
 	});
+
+	test("throws CsvParseError on duplicate SIREN within the same CSV", () => {
+		const duplicateSirenCsv =
+			"siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net\n" +
+			"888888888,First Co,Horus,1000000,10,6201Z,Grand Est,1000\n" +
+			"888888888,Second Co,Horus,1200000,15,6201Z,Grand Est,2000";
+
+		expect(() => parseTargetsCsv(duplicateSirenCsv)).toThrow(CsvParseError);
+	});
 });

@@ -121,6 +121,7 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 	}
 
 	const targets: ParsedCsvTarget[] = [];
+	const seenSirens = new Set<string>();
 
 	for (let i = 1; i < rawLines.length; i += 1) {
 		const line = rawLines[i];
@@ -140,6 +141,12 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 				`Ligne ${lineNumber} : SIREN invalide ("${siren}"). 9 chiffres attendus.`,
 			);
 		}
+		if (seenSirens.has(siren)) {
+			throw new CsvParseError(
+				`Ligne ${lineNumber} : SIREN en doublon dans le fichier CSV ("${siren}").`,
+			);
+		}
+		seenSirens.add(siren);
 
 		const name = cell("nom");
 		if (name.length === 0) {
