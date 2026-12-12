@@ -16,7 +16,6 @@ import {
 } from "@workspace/ui/components/table";
 import {
 	AlertTriangle,
-	Building2,
 	ChevronLeft,
 	ChevronRight,
 	ExternalLink,
@@ -146,20 +145,16 @@ export default function DashboardPage() {
 	);
 
 	return (
-		<div className="min-h-screen bg-muted/20">
+		<div className="flex min-h-screen flex-col bg-muted/20">
 			{/* Header */}
 			<header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur-xs">
 				<div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
 					<div className="flex items-center gap-3">
-						<div className="bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-lg">
-							<Building2 aria-hidden="true" className="size-4" />
-						</div>
 						<div>
 							<div className="flex items-center gap-2">
 								<h1 className="text-base font-bold tracking-tight">
 									Groupe Poncelet
 								</h1>
-								<Badge variant="info">Entité {userEntity}</Badge>
 							</div>
 							<p className="text-muted-foreground text-xs">
 								Notation des cibles d&apos;acquisition
@@ -168,15 +163,6 @@ export default function DashboardPage() {
 					</div>
 
 					<div className="flex flex-wrap items-center gap-2.5">
-						<a
-							className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors"
-							href="http://localhost:3001/api/docs"
-							rel="noreferrer"
-							target="_blank"
-						>
-							Swagger API
-							<ExternalLink aria-hidden="true" className="size-3.5" />
-						</a>
 						<span className="text-muted-foreground hidden text-xs sm:inline">
 							• {session.user.name}
 						</span>
@@ -188,7 +174,7 @@ export default function DashboardPage() {
 				</div>
 			</header>
 
-			<main className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6">
+			<main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6">
 				{/* KPI Strip */}
 				<section
 					aria-label="Indicateurs clés de l'entité"
@@ -500,6 +486,20 @@ export default function DashboardPage() {
 					) : null}
 				</section>
 			</main>
+
+			<footer className="border-t bg-background">
+				<div className="mx-auto flex max-w-6xl justify-end px-4 py-4 sm:px-6">
+					<a
+						className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors"
+						href="http://localhost:3001/api/docs"
+						rel="noreferrer"
+						target="_blank"
+					>
+						Swagger API
+						<ExternalLink aria-hidden="true" className="size-3.5" />
+					</a>
+				</div>
+			</footer>
 
 			<TargetDetailDrawer
 				onOpenChange={(open) => {
