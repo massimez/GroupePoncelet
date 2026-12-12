@@ -27,7 +27,7 @@ import {
 	type TargetFieldValues,
 	type TriggerSource,
 } from "@workspace/domain";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import type { AuthenticatedUser } from "../../core/auth/auth.types";
 import { DATABASE_TOKEN } from "../../core/database/database.module";
 import { RegistryClientService } from "../registry/registry-client.service";
@@ -247,7 +247,7 @@ export class TargetsService {
 						entity: user.entity,
 						fieldMetadata: csvMetadata,
 					})
-					.onConflictDoNothing({ target: targets.siren })
+					.onConflictDoNothing({ target: [targets.entity, targets.siren] })
 					.returning();
 				let savedTarget = inserted;
 
@@ -255,15 +255,15 @@ export class TargetsService {
 					const [existing] = await tx
 						.select()
 						.from(targets)
-						.where(eq(targets.siren, row.siren))
+						.where(
+							and(
+								eq(targets.entity, user.entity),
+								eq(targets.siren, row.siren),
+							),
+						)
 						.for("update");
 					if (!existing) {
 						throw new NotFoundException(`Cible introuvable (${row.siren}).`);
-					}
-					if (existing.entity !== user.entity) {
-						throw new ForbiddenException(
-							`Import refusé : le SIREN ${existing.siren} appartient déjà à une autre entité.`,
-						);
 					}
 					const metadata = existing.fieldMetadata;
 					for (const key of CRITERION_KEYS) {

@@ -11,7 +11,7 @@ import {
 	type TargetFieldValues,
 } from "@workspace/domain";
 import { hashPassword } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createDbConnection, getDatabaseUrl } from "./index";
 import {
 	account,
@@ -147,14 +147,19 @@ export async function seedDatabase(
 						netIncome: parsed.values.resultat_net,
 						fieldMetadata: metadata,
 					})
-					.onConflictDoNothing({ target: targets.siren });
+					.onConflictDoNothing({ target: [targets.entity, targets.siren] });
 
 				const [seeded] = await tx
 					.select()
 					.from(targets)
-					.where(eq(targets.siren, parsed.siren))
+					.where(
+						and(
+							eq(targets.entity, parsed.entity),
+							eq(targets.siren, parsed.siren),
+						),
+					)
 					.for("update");
-				if (!seeded || seeded.entity !== parsed.entity) {
+				if (!seeded) {
 					continue;
 				}
 				const [calculation] = await tx

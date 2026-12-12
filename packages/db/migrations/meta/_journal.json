@@ -8,6 +8,13 @@
       "when": 1797010394484,
       "tag": "0000_fluffy_james_howlett",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797094006584,
+      "tag": "0001_wide_frightful_four",
+      "breakpoints": true
     }
   ]
 }

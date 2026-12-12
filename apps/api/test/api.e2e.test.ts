@@ -10,7 +10,7 @@ import {
 } from "@workspace/db";
 import { runMigrations } from "@workspace/db/migrate";
 import { DEMO_USERS, seedDatabase } from "@workspace/db/seed";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createRegistryServer } from "../../registry/src/index";
 import { createConfiguredApp } from "../src/app.factory";
 import type { ReplayCalculationResponseDto } from "../src/modules/calculations/dto/replay-calculation-response.dto";
@@ -492,7 +492,9 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			const [target] = await db
 				.select({ id: targets.id })
 				.from(targets)
-				.where(eq(targets.siren, "111111111"));
+				.where(
+					and(eq(targets.entity, "Horus"), eq(targets.siren, "111111111")),
+				);
 			const demoUser = DEMO_USERS.find(({ entity }) => entity === "Horus");
 			if (!target || !demoUser) throw new Error("Expected demo fixtures");
 
@@ -513,5 +515,74 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 		} finally {
 			await close();
 		}
+	});
+
+	test("allows both entities to score the same SIREN with private data and history", async () => {
+		const siren = "222222222";
+		const strongList = await apiFetch("/api/targets", { token: strongToken });
+		const strongTargets = (await strongList.json()) as TargetListItemDto[];
+		const strongTarget = strongTargets.find((target) => target.siren === siren);
+		if (!strongTarget?.latestCalculation) {
+			throw new Error("Expected the seeded Strong target and score");
+		}
+		const strongDetailPath = `/api/targets/${strongTarget.id}`;
+		const strongBefore = (await (
+			await apiFetch(strongDetailPath, { token: strongToken })
+		).json()) as TargetDetailDto;
+
+		const importForHorus = async (revenue: number, headcount: string) => {
+			const response = await apiFetch("/api/targets/import", {
+				token: horusToken,
+				method: "POST",
+				body: JSON.stringify({
+					csv: `siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net\n${siren},Beta Conseil,Horus,${revenue},${headcount},6201Z,Grand Est,50000`,
+				}),
+			});
+			expect(response.status).toBe(200);
+			const { targets } = (await response.json()) as {
+				targets: TargetListItemDto[];
+			};
+			const [target, ...duplicates] = targets.filter(
+				(item) => item.siren === siren,
+			);
+			expect(duplicates).toHaveLength(0);
+			if (!target?.latestCalculation) {
+				throw new Error("Expected a single Horus target and score");
+			}
+			expect(target.entity).toBe("Horus");
+			return target;
+		};
+
+		const created = await importForHorus(900_000, "32");
+		const updated = await importForHorus(950_000, "");
+		expect(created.id).not.toBe(strongTarget.id);
+		expect(updated.id).toBe(created.id);
+
+		const horusDetailPath = `/api/targets/${created.id}`;
+		const horusDetail = (await (
+			await apiFetch(horusDetailPath, { token: horusToken })
+		).json()) as TargetDetailDto;
+		expect(horusDetail.values.chiffre_affaires).toBe(950_000);
+		expect(horusDetail.values.effectif).toBe(32);
+		expect(horusDetail.calculations).toHaveLength(2);
+		const strongAfter = (await (
+			await apiFetch(strongDetailPath, { token: strongToken })
+		).json()) as TargetDetailDto;
+		expect(strongAfter).toEqual(strongBefore);
+
+		expect(
+			(await apiFetch(strongDetailPath, { token: horusToken })).status,
+		).toBe(403);
+		expect(
+			(await apiFetch(horusDetailPath, { token: strongToken })).status,
+		).toBe(403);
+		expect(
+			(
+				await apiFetch(
+					`/api/calculations/${strongTarget.latestCalculation.id}/replay`,
+					{ token: horusToken },
+				)
+			).status,
+		).toBe(403);
 	});
 });

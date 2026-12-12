@@ -106,7 +106,8 @@ bun run build
 3. **Sécurité & isolation par entité côté serveur** :
    - Authentification gérée par **Better Auth** (stockage PostgreSQL, cookies HttpOnly pour Next.js via le proxy same-origin `/api/[...path]` + plugin `bearer()` pour Swagger et les tests automatisés).
    - Un `AuthGuard` global NestJS vérifie la session serveur et injecte l'entité de l'utilisateur (`Horus` ou `Strong`) sans jamais faire confiance au client.
-   - Toute tentative d'accès direct (`GET`, `enrich`, `recalculate`, `replay`, `import`) à une cible d'une autre entité renvoie `403 Forbidden`.
+   - Chaque entité peut importer et noter le même SIREN avec ses propres données et son propre historique. Un nouvel import du même SIREN dans la même entité met à jour sa cible existante.
+   - L'accès direct à une cible ou à un calcul d'une autre entité renvoie `403 Forbidden`. Un import doit indiquer l'entité du compte connecté.
 4. **Résilience face aux pannes du registre externe (`apps/registry`)** :
    - Déployé en service autonome sur son propre port (`3002`), supportant la panne déterministe (`?fail=true` ou en-tête `x-simulate-failure: true`, activable depuis l'interface) et aléatoire (`FAILURE_RATE`).
    - L'API applique un timeout strict (`2,5 s`), **ne complète que les champs vides** (`effectif`, `resultat_net`) sans jamais écraser les valeurs CSV existantes, et en cas de panne ne renvoie jamais d'erreur 500 : les critères registre manquants passent en état `Indisponible` (distinct d'`Inconnu`), et la note indique explicitement que l'incomplétude provient de la source externe.

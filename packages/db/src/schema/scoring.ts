@@ -18,6 +18,7 @@ import {
 	pgTable,
 	text,
 	timestamp,
+	unique,
 	uuid,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
@@ -38,7 +39,7 @@ export const targets = pgTable(
 	"targets",
 	{
 		id: uuid("id").defaultRandom().primaryKey(),
-		siren: text("siren").notNull().unique(),
+		siren: text("siren").notNull(),
 		name: text("name").notNull(),
 		entity: text("entity").$type<EntityName>().notNull(),
 		revenue: doublePrecision("revenue"),
@@ -55,7 +56,10 @@ export const targets = pgTable(
 			.$onUpdateFn(() => new Date())
 			.notNull(),
 	},
-	(table) => [index("targets_entity_idx").on(table.entity)],
+	(table) => [
+		index("targets_entity_idx").on(table.entity),
+		unique("targets_entity_siren_unique").on(table.entity, table.siren),
+	],
 );
 
 export const scoreCalculations = pgTable(
