@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/health/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Vérifier la disponibilité de la base de données */
+        get: operations["HealthController_getReadiness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/scoring-criteria": {
         parameters: {
             query?: never;
@@ -28,7 +45,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Lister les critères de notation, leurs poids et leurs seuils */
+        /** Lister les critères de notation de l’entité connectée */
         get: operations["ScoringCriteriaController_findAll"];
         put?: never;
         post?: never;
@@ -504,6 +521,32 @@ export interface operations {
             };
         };
     };
+    HealthController_getReadiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthResponseDto"];
+                };
+            };
+            /** @description Base de données indisponible */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ScoringCriteriaController_findAll: {
         parameters: {
             query?: never;
@@ -552,6 +595,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description Modification réservée aux responsables de la notation */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Un critère a changé depuis l’ouverture des paramètres */
             409: {
                 headers: {
@@ -588,6 +638,13 @@ export interface operations {
             };
             /** @description Paramètres invalides */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Modification réservée aux responsables de la notation */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

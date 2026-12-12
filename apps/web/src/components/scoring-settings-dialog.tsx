@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CriterionKey } from "@workspace/domain";
+import type { CriterionKey, EntityName } from "@workspace/domain";
 import { Button } from "@workspace/ui/components/button";
 import {
 	Dialog,
@@ -53,6 +53,7 @@ function toDraftMap(
 }
 
 interface ScoringSettingsDialogProps {
+	entity: EntityName;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
 }
@@ -132,6 +133,7 @@ function buildValidatedPayload(
 }
 
 export function ScoringSettingsDialog({
+	entity,
 	open,
 	onOpenChange,
 }: ScoringSettingsDialogProps) {
@@ -142,7 +144,7 @@ export function ScoringSettingsDialog({
 	} | null>(null);
 
 	const criteriaQuery = useQuery({
-		queryKey: ["scoring-criteria"],
+		queryKey: ["scoring-criteria", entity],
 		queryFn: fetchScoringCriteria,
 		enabled: open,
 	});

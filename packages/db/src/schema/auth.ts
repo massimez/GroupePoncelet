@@ -10,6 +10,7 @@ export const user = pgTable("user", {
 		.notNull(),
 	image: text("image"),
 	entity: text("entity").$type<EntityName>().notNull(),
+	canManageScoring: boolean("can_manage_scoring").default(false).notNull(),
 	createdAt: timestamp("created_at").defaultNow().notNull(),
 	updatedAt: timestamp("updated_at")
 		.defaultNow()

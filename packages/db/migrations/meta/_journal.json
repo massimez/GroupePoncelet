@@ -15,6 +15,13 @@
       "when": 1797094006584,
       "tag": "0001_wide_frightful_four",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797102868366,
+      "tag": "0002_curious_talon",
+      "breakpoints": true
     }
   ]
 }

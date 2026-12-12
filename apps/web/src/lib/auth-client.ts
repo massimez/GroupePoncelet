@@ -19,6 +19,10 @@ export const authClient = createAuthClient({
 					type: "string",
 					required: true,
 				},
+				canManageScoring: {
+					type: "boolean",
+					required: false,
+				},
 			},
 		}),
 	],

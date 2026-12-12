@@ -16,6 +16,7 @@ import {
 	integer,
 	jsonb,
 	pgTable,
+	primaryKey,
 	text,
 	timestamp,
 	unique,
@@ -23,16 +24,35 @@ import {
 } from "drizzle-orm/pg-core";
 import { user } from "./auth";
 
-export const scoringCriteria = pgTable("scoring_criteria", {
-	key: text("key").$type<CriterionKey>().primaryKey(),
-	label: text("label").notNull(),
-	weight: integer("weight").notNull(),
-	ruleType: text("rule_type").$type<RuleType>().notNull(),
-	ruleConfig: jsonb("rule_config").$type<RuleConfig>().notNull(),
-	updatedAt: timestamp("updated_at")
-		.defaultNow()
-		.$onUpdateFn(() => new Date())
-		.notNull(),
+export const scoringCriteria = pgTable(
+	"scoring_criteria",
+	{
+		entity: text("entity").$type<EntityName>().notNull(),
+		key: text("key").$type<CriterionKey>().notNull(),
+		label: text("label").notNull(),
+		weight: integer("weight").notNull(),
+		ruleType: text("rule_type").$type<RuleType>().notNull(),
+		ruleConfig: jsonb("rule_config").$type<RuleConfig>().notNull(),
+		updatedAt: timestamp("updated_at")
+			.defaultNow()
+			.$onUpdateFn(() => new Date())
+			.notNull(),
+	},
+	(table) => [primaryKey({ columns: [table.entity, table.key] })],
+);
+
+type ScoringRuleSettings = Pick<ScoringCriterionRule, "weight" | "rule">;
+
+export const scoringPolicyChanges = pgTable("scoring_policy_changes", {
+	id: uuid("id").defaultRandom().primaryKey(),
+	entity: text("entity").$type<EntityName>().notNull(),
+	criterionKey: text("criterion_key").$type<CriterionKey>().notNull(),
+	changedByUserId: text("changed_by_user_id").references(() => user.id, {
+		onDelete: "set null",
+	}),
+	previous: jsonb("previous").$type<ScoringRuleSettings>().notNull(),
+	next: jsonb("next").$type<ScoringRuleSettings>().notNull(),
+	changedAt: timestamp("changed_at").defaultNow().notNull(),
 });
 
 export const targets = pgTable(

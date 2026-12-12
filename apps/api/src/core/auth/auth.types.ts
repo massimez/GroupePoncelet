@@ -6,6 +6,7 @@ export interface AuthenticatedUser {
 	email: string;
 	name: string;
 	entity: EntityName;
+	canManageScoring: boolean;
 }
 
 export interface AuthenticatedRequest extends Request {

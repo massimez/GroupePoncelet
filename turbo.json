@@ -28,7 +28,20 @@
 		},
 		"dev": {
 			"cache": false,
-			"persistent": true
+			"persistent": true,
+			"passThroughEnv": [
+				"API_PORT",
+				"BETTER_AUTH_SECRET",
+				"BETTER_AUTH_URL",
+				"CORS_ORIGINS",
+				"DATABASE_URL",
+				"FAILURE_RATE",
+				"INTERNAL_API_URL",
+				"NODE_ENV",
+				"REGISTRY_PORT",
+				"REGISTRY_TIMEOUT_MS",
+				"REGISTRY_URL"
+			]
 		},
 		"db:generate": {
 			"cache": false,

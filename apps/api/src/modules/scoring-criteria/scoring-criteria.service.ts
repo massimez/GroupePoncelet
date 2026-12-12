@@ -1,18 +1,25 @@
 import {
 	BadRequestException,
 	ConflictException,
+	ForbiddenException,
 	Inject,
 	Injectable,
 	NotFoundException,
 } from "@nestjs/common";
-import { type Database, scoringCriteria } from "@workspace/db";
+import {
+	type Database,
+	scoringCriteria,
+	scoringPolicyChanges,
+} from "@workspace/db";
 import {
 	CRITERION_KEYS,
+	type EntityName,
 	isCriterionKey,
 	type RuleConfig,
 	type ScoringCriterionRule,
 } from "@workspace/domain";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import type { AuthenticatedUser } from "../../core/auth/auth.types";
 import { DATABASE_TOKEN } from "../../core/database/database.module";
 import type { ScoringCriterionResponseDto } from "./dto/scoring-criterion-response.dto";
 import type {
@@ -26,8 +33,11 @@ type DbTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export class ScoringCriteriaService {
 	constructor(@Inject(DATABASE_TOKEN) private readonly db: Database) {}
 
-	async findAll(): Promise<ScoringCriterionResponseDto[]> {
-		const rows = await this.db.select().from(scoringCriteria);
+	async findAll(entity: EntityName): Promise<ScoringCriterionResponseDto[]> {
+		const rows = await this.db
+			.select()
+			.from(scoringCriteria)
+			.where(eq(scoringCriteria.entity, entity));
 		const byKey = new Map(rows.map((row) => [row.key, row]));
 
 		const ordered: ScoringCriterionResponseDto[] = [];
@@ -46,8 +56,8 @@ export class ScoringCriteriaService {
 		return ordered;
 	}
 
-	async getActiveRules(): Promise<ScoringCriterionRule[]> {
-		const criteria = await this.findAll();
+	async getActiveRules(entity: EntityName): Promise<ScoringCriterionRule[]> {
+		const criteria = await this.findAll(entity);
 		return criteria.map((criterion) => ({
 			key: criterion.key,
 			label: criterion.label,
@@ -57,15 +67,21 @@ export class ScoringCriteriaService {
 	}
 
 	async update(
+		actor: AuthenticatedUser,
 		rawKey: string,
 		dto: UpdateScoringCriterionDto,
 	): Promise<ScoringCriterionResponseDto> {
-		return this.db.transaction((tx) => this.updateCriterion(tx, rawKey, dto));
+		this.assertCanManageScoring(actor);
+		return this.db.transaction((tx) =>
+			this.updateCriterion(tx, actor, rawKey, dto),
+		);
 	}
 
 	async updateMany(
+		actor: AuthenticatedUser,
 		updates: ScoringCriterionChangeDto[],
 	): Promise<ScoringCriterionResponseDto[]> {
+		this.assertCanManageScoring(actor);
 		return this.db.transaction(async (tx) => {
 			const result: ScoringCriterionResponseDto[] = [];
 			for (const update of [...updates].sort((left, right) =>
@@ -74,6 +90,7 @@ export class ScoringCriteriaService {
 				result.push(
 					await this.updateCriterion(
 						tx,
+						actor,
 						update.key,
 						update,
 						update.expectedUpdatedAt,
@@ -84,8 +101,17 @@ export class ScoringCriteriaService {
 		});
 	}
 
+	private assertCanManageScoring(actor: AuthenticatedUser): void {
+		if (!actor.canManageScoring) {
+			throw new ForbiddenException(
+				"Seuls les responsables de la notation peuvent modifier les critères.",
+			);
+		}
+	}
+
 	private async updateCriterion(
 		tx: DbTransaction,
+		actor: AuthenticatedUser,
 		rawKey: string,
 		dto: UpdateScoringCriterionDto,
 		expectedUpdatedAt?: string,
@@ -94,10 +120,14 @@ export class ScoringCriteriaService {
 			throw new NotFoundException(`Critère inconnu : "${rawKey}".`);
 		}
 
+		const scope = and(
+			eq(scoringCriteria.entity, actor.entity),
+			eq(scoringCriteria.key, rawKey),
+		);
 		const [existing] = await tx
 			.select()
 			.from(scoringCriteria)
-			.where(eq(scoringCriteria.key, rawKey))
+			.where(scope)
 			.limit(1)
 			.for("update");
 
@@ -127,12 +157,20 @@ export class ScoringCriteriaService {
 					Math.max(Date.now(), existing.updatedAt.getTime() + 1),
 				),
 			})
-			.where(eq(scoringCriteria.key, rawKey))
+			.where(scope)
 			.returning();
 
 		if (!updated) {
 			throw new NotFoundException(`Critère introuvable : "${rawKey}".`);
 		}
+
+		await tx.insert(scoringPolicyChanges).values({
+			entity: actor.entity,
+			criterionKey: rawKey,
+			changedByUserId: actor.id,
+			previous: { weight: existing.weight, rule: existing.ruleConfig },
+			next: { weight: updated.weight, rule: updated.ruleConfig },
+		});
 
 		return {
 			key: updated.key,

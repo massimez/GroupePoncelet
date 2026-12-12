@@ -4,6 +4,7 @@ import {
 	computeScore,
 	createEmptyFieldMetadata,
 	DEFAULT_SCORING_RULES,
+	ENTITIES,
 	type EntityName,
 	parseTargetsCsv,
 	type ScoringCriterionRule,
@@ -61,6 +62,7 @@ export async function seedDatabase(
 						email: demoUser.email,
 						emailVerified: true,
 						entity: demoUser.entity,
+						canManageScoring: true,
 					})
 					.onConflictDoNothing();
 
@@ -88,35 +90,50 @@ export async function seedDatabase(
 				}
 			}
 
-			// 2. Seed default scoring criteria (idempotent)
-			for (const criterion of DEFAULT_SCORING_RULES) {
-				await tx
-					.insert(scoringCriteria)
-					.values({
-						key: criterion.key,
-						label: criterion.label,
-						weight: criterion.weight,
-						ruleType: criterion.rule.type,
-						ruleConfig: criterion.rule,
-					})
-					.onConflictDoNothing({ target: scoringCriteria.key });
-			}
+			await tx
+				.insert(scoringCriteria)
+				.values(
+					ENTITIES.flatMap((entity) =>
+						DEFAULT_SCORING_RULES.map((criterion) => ({
+							entity,
+							key: criterion.key,
+							label: criterion.label,
+							weight: criterion.weight,
+							ruleType: criterion.rule.type,
+							ruleConfig: criterion.rule,
+						})),
+					),
+				)
+				.onConflictDoNothing({
+					target: [scoringCriteria.entity, scoringCriteria.key],
+				});
 
 			if (!demo) return;
 
 			const dbCriteria = await tx.select().from(scoringCriteria);
-			const activeRules: ScoringCriterionRule[] = CRITERION_KEYS.map((key) => {
-				const row = dbCriteria.find((c) => c.key === key);
-				if (!row) {
-					throw new Error(`Missing scoring criterion "${key}" in database.`);
-				}
-				return {
-					key: row.key,
-					label: row.label,
-					weight: row.weight,
-					rule: row.ruleConfig,
-				};
-			});
+			const rulesByEntity = new Map<EntityName, ScoringCriterionRule[]>();
+			for (const entity of ENTITIES) {
+				const rows = dbCriteria.filter(
+					(criterion) => criterion.entity === entity,
+				);
+				rulesByEntity.set(
+					entity,
+					CRITERION_KEYS.map((key) => {
+						const row = rows.find((criterion) => criterion.key === key);
+						if (!row) {
+							throw new Error(
+								`Missing scoring criterion "${key}" for "${entity}".`,
+							);
+						}
+						return {
+							key: row.key,
+							label: row.label,
+							weight: row.weight,
+							rule: row.ruleConfig,
+						};
+					}),
+				);
+			}
 
 			// 3. Seed 5 fictional companies from the specification CSV (idempotent)
 			const parsedTargets = parseTargetsCsv(SEED_CSV_CONTENT);
@@ -182,6 +199,10 @@ export async function seedDatabase(
 					fieldValues,
 					seeded.fieldMetadata,
 				);
+				const activeRules = rulesByEntity.get(seeded.entity);
+				if (!activeRules) {
+					throw new Error(`Missing scoring rules for "${seeded.entity}".`);
+				}
 				const computed = computeScore(inputsSnapshot, activeRules);
 
 				await tx.insert(scoreCalculations).values({

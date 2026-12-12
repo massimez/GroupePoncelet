@@ -49,12 +49,19 @@ export function createAuthInstance(db: Database) {
 		}),
 		emailAndPassword: {
 			enabled: true,
+			disableSignUp: true,
 		},
 		user: {
 			additionalFields: {
 				entity: {
 					type: "string",
 					required: true,
+					input: false,
+				},
+				canManageScoring: {
+					type: "boolean",
+					required: false,
+					defaultValue: false,
 					input: false,
 				},
 			},

@@ -23,6 +23,31 @@
         ]
       }
     },
+    "/api/health/ready": {
+      "get": {
+        "operationId": "HealthController_getReadiness",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Base de données indisponible"
+          }
+        },
+        "summary": "Vérifier la disponibilité de la base de données",
+        "tags": [
+          "Système"
+        ]
+      }
+    },
     "/api/scoring-criteria": {
       "get": {
         "operationId": "ScoringCriteriaController_findAll",
@@ -50,7 +75,7 @@
             "bearer": []
           }
         ],
-        "summary": "Lister les critères de notation, leurs poids et leurs seuils",
+        "summary": "Lister les critères de notation de l’entité connectée",
         "tags": [
           "Paramètres de notation"
         ]
@@ -84,6 +109,9 @@
           },
           "400": {
             "description": "Paramètres invalides"
+          },
+          "403": {
+            "description": "Modification réservée aux responsables de la notation"
           },
           "409": {
             "description": "Un critère a changé depuis l’ouverture des paramètres"
@@ -147,6 +175,9 @@
           },
           "400": {
             "description": "Paramètres invalides"
+          },
+          "403": {
+            "description": "Modification réservée aux responsables de la notation"
           },
           "404": {
             "description": "Critère introuvable"

@@ -92,7 +92,7 @@ export default function DashboardPage() {
 	});
 
 	const criteriaQuery = useQuery({
-		queryKey: ["scoring-criteria"],
+		queryKey: ["scoring-criteria", userEntity],
 		queryFn: fetchScoringCriteria,
 		enabled: Boolean(session?.user),
 	});
@@ -239,14 +239,16 @@ export default function DashboardPage() {
 							<Upload aria-hidden="true" />
 							Importer CSV
 						</Button>
-						<Button
-							onClick={() => setSettingsOpen(true)}
-							size="sm"
-							variant="outline"
-						>
-							<SlidersHorizontal aria-hidden="true" />
-							Paramètres de notation
-						</Button>
+						{session.user.canManageScoring ? (
+							<Button
+								onClick={() => setSettingsOpen(true)}
+								size="sm"
+								variant="outline"
+							>
+								<SlidersHorizontal aria-hidden="true" />
+								Paramètres de notation
+							</Button>
+						) : null}
 						<Button
 							disabled={recalculateAllMutation.isPending}
 							onClick={() => recalculateAllMutation.mutate()}
@@ -491,7 +493,7 @@ export default function DashboardPage() {
 				<div className="mx-auto flex max-w-6xl justify-end px-4 py-4 sm:px-6">
 					<a
 						className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs font-medium transition-colors"
-						href="http://localhost:3001/api/docs"
+						href="/api/docs"
 						rel="noreferrer"
 						target="_blank"
 					>
@@ -511,10 +513,14 @@ export default function DashboardPage() {
 				targetId={selectedTargetId}
 			/>
 
-			<ScoringSettingsDialog
-				onOpenChange={setSettingsOpen}
-				open={settingsOpen}
-			/>
+			{session.user.canManageScoring ? (
+				<ScoringSettingsDialog
+					entity={userEntity}
+					key={userEntity}
+					onOpenChange={setSettingsOpen}
+					open={settingsOpen}
+				/>
+			) : null}
 
 			<CsvImportDialog
 				entity={userEntity}

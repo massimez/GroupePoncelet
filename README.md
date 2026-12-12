@@ -31,7 +31,7 @@ Cette commande démarre automatiquement :
 | --- | --- |
 | Application Web (Next.js) | http://localhost:3000 |
 | API REST (NestJS) | http://localhost:3001/api |
-| Documentation OpenAPI / Swagger | http://localhost:3001/api/docs |
+| Documentation OpenAPI / Swagger | http://localhost:3000/api/docs |
 | Registre d'entreprises fictif | http://localhost:3002/registre/111111111 |
 
 Les imports CSV acceptent jusqu’à 1 000 cibles par requête. Le tableau affiche 25 cibles par page et permet de rechercher une entreprise par nom et de trier les résultats. L’API du tableau est `GET /api/targets/page` et accepte les paramètres `page`, `limit` (100 maximum), `search`, `sortBy` et `order`.
@@ -57,6 +57,22 @@ bun run db:migrate
 SEED_DEMO_DATA=true bun run db:seed
 NEXT_PUBLIC_DEMO_MODE=true bun run dev
 ```
+
+
+### Créer un compte hors démonstration
+
+L’inscription publique est désactivée. Après les migrations, un opérateur ayant accès à la base peut créer un compte pour Horus ou Strong. Le mot de passe, de 12 à 128 caractères, est transmis par l’entrée standard.
+
+```bash
+read -rs poncelet_password
+printf '%s\n' "$poncelet_password" | docker compose exec -T api \
+  bun run --cwd /app/packages/db db:create-user analyste@example.test "Analyste Horus" Horus
+unset poncelet_password
+```
+
+Ajoutez `--manage-scoring` après l’entité pour un responsable de la notation. En développement local, remplacez la commande Compose par `bun run --cwd packages/db db:create-user`.
+
+L’API expose `/api/health` pour l’état du processus et `/api/health/ready` pour la disponibilité de PostgreSQL. Le proxy web borne la taille et la durée de lecture d’une requête.
 
 ---
 
@@ -113,7 +129,7 @@ bun run build
 4. **Résilience face aux pannes du registre externe (`apps/registry`)** :
    - Déployé en service autonome sur son propre port (`3002`), supportant la panne déterministe (`?fail=true` ou en-tête `x-simulate-failure: true`, activable depuis l'interface) et aléatoire (`FAILURE_RATE`).
    - L'API applique un timeout strict (`2,5 s`), **ne complète que les champs vides** (`effectif`, `resultat_net`) sans jamais écraser les valeurs CSV existantes, et en cas de panne ne renvoie jamais d'erreur 500 : les critères registre manquants passent en état `Indisponible` (distinct d'`Inconnu`), et la note indique explicitement que l'incomplétude provient de la source externe.
-5. **Paramétrage dynamique sans toucher au code** : les poids et seuils (intervalles CA/effectif, préfixes NAF, région cible, seuil résultat net) sont stockés dans `scoring_criteria`, modifiables via `PATCH /api/scoring-criteria/:key` ou depuis la modale *Paramètres de notation*.
+5. **Paramétrage par entité** : le serveur utilise les poids et seuils de l’entité du compte connecté. Seul un responsable de la notation de cette entité peut les modifier. Chaque modification enregistre l’auteur et les valeurs avant/après dans `scoring_policy_changes`. La migration initialise les deux entités avec les réglages existants. Les calculs historiques continuent à se rejouer à partir de leurs propres snapshots.
 
 ---
 
@@ -122,7 +138,7 @@ bun run build
 - **Tests E2E navigateur (Playwright)** couvrant le parcours complet connexion → import CSV → simulation panne registre → édition de poids → rejeu historique.
 - **Comparateur visuel de snapshots** : afficher un diff clair entre deux versions d'un calcul (poids modifiés, champ enrichi, impact exact en points sur la note).
 - **Filtres supplémentaires** par statut de complétude, plage de score et code NAF, ainsi qu’un export CSV/Excel des cibles notées.
-- **Gestion fine des rôles au sein d'une entité** (ex. *Analyste* en lecture/enrichissement vs *Directeur M&A* autorisé à modifier les pondérations globales, avec journal d'audit des changements de règles).
+- **Administration des comptes** pour gérer les accès et consulter le journal des changements de règles depuis l’interface.
 - **Observabilité production** : logs JSON structurés avec `requestId`, métriques Prometheus/OpenTelemetry sur la latence et le taux d'erreur du registre externe.
 
 ---

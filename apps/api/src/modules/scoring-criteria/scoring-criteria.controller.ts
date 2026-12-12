@@ -9,6 +9,8 @@ import {
 	ApiTags,
 } from "@nestjs/swagger";
 import { CRITERION_KEYS } from "@workspace/domain";
+import type { AuthenticatedUser } from "../../core/auth/auth.types";
+import { CurrentUser } from "../../core/auth/current-user.decorator";
 import { ScoringCriterionResponseDto } from "./dto/scoring-criterion-response.dto";
 import {
 	UpdateScoringCriteriaDto,
@@ -28,15 +30,17 @@ export class ScoringCriteriaController {
 
 	@Get()
 	@ApiOperation({
-		summary: "Lister les critères de notation, leurs poids et leurs seuils",
+		summary: "Lister les critères de notation de l’entité connectée",
 	})
 	@ApiOkResponse({
 		type: ScoringCriterionResponseDto,
 		isArray: true,
 		description: "Liste des critères actifs",
 	})
-	findAll(): Promise<ScoringCriterionResponseDto[]> {
-		return this.scoringCriteriaService.findAll();
+	findAll(
+		@CurrentUser() actor: AuthenticatedUser,
+	): Promise<ScoringCriterionResponseDto[]> {
+		return this.scoringCriteriaService.findAll(actor.entity);
 	}
 
 	@Patch()
@@ -47,13 +51,18 @@ export class ScoringCriteriaController {
 	@ApiOkResponse({ type: ScoringCriterionResponseDto, isArray: true })
 	@ApiResponse({ status: 400, description: "Paramètres invalides" })
 	@ApiResponse({
+		status: 403,
+		description: "Modification réservée aux responsables de la notation",
+	})
+	@ApiResponse({
 		status: 409,
 		description: "Un critère a changé depuis l’ouverture des paramètres",
 	})
 	updateMany(
+		@CurrentUser() actor: AuthenticatedUser,
 		@Body() dto: UpdateScoringCriteriaDto,
 	): Promise<ScoringCriterionResponseDto[]> {
-		return this.scoringCriteriaService.updateMany(dto.updates);
+		return this.scoringCriteriaService.updateMany(actor, dto.updates);
 	}
 
 	@Patch(":key")
@@ -71,11 +80,16 @@ export class ScoringCriteriaController {
 		description: "Critère mis à jour",
 	})
 	@ApiResponse({ status: 400, description: "Paramètres invalides" })
+	@ApiResponse({
+		status: 403,
+		description: "Modification réservée aux responsables de la notation",
+	})
 	@ApiResponse({ status: 404, description: "Critère introuvable" })
 	update(
+		@CurrentUser() actor: AuthenticatedUser,
 		@Param("key") key: string,
 		@Body() dto: UpdateScoringCriterionDto,
 	): Promise<ScoringCriterionResponseDto> {
-		return this.scoringCriteriaService.update(key, dto);
+		return this.scoringCriteriaService.update(actor, key, dto);
 	}
 }

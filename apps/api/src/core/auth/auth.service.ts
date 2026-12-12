@@ -24,8 +24,8 @@ export class AuthService {
 			return null;
 		}
 
-		const rawEntity = (sessionData.user as { entity?: unknown }).entity;
-		if (typeof rawEntity !== "string" || !isEntityName(rawEntity)) {
+		const { entity, canManageScoring } = sessionData.user;
+		if (typeof entity !== "string" || !isEntityName(entity)) {
 			return null;
 		}
 
@@ -33,7 +33,8 @@ export class AuthService {
 			id: sessionData.user.id,
 			email: sessionData.user.email,
 			name: sessionData.user.name,
-			entity: rawEntity,
+			entity,
+			canManageScoring: canManageScoring === true,
 		};
 	}
 }

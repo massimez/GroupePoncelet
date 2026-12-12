@@ -4,15 +4,20 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import {
 	account,
 	createDbConnection,
+	type Database,
 	scoreCalculations,
 	scoringCriteria,
+	scoringPolicyChanges,
 	targets,
+	user,
 } from "@workspace/db";
 import { runMigrations } from "@workspace/db/migrate";
+import { provisionUser } from "@workspace/db/provision-user";
 import { DEMO_USERS, seedDatabase } from "@workspace/db/seed";
 import { and, eq } from "drizzle-orm";
 import { createRegistryServer } from "../../registry/src/index";
 import { createConfiguredApp } from "../src/app.factory";
+import { DATABASE_TOKEN } from "../src/core/database/database.module";
 import type { ReplayCalculationResponseDto } from "../src/modules/calculations/dto/replay-calculation-response.dto";
 import {
 	RegistryClientService,
@@ -95,6 +100,7 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			await db.delete(scoreCalculations);
 			await db.delete(targets);
 			await db.delete(scoringCriteria);
+			await db.delete(scoringPolicyChanges);
 		} finally {
 			await close();
 		}
@@ -148,6 +154,20 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 
 		const targetsRes = await apiFetch("/api/targets");
 		expect(targetsRes.status).toBe(401);
+	});
+
+	test("reports database readiness separately from process liveness", async () => {
+		expect((await apiFetch("/api/health/ready")).status).toBe(200);
+		const db = app.get<Database>(DATABASE_TOKEN);
+		const execute = spyOn(db, "execute").mockImplementationOnce(() => {
+			throw new Error("Database unavailable");
+		});
+		try {
+			expect((await apiFetch("/api/health/ready")).status).toBe(503);
+			expect((await apiFetch("/api/health")).status).toBe(200);
+		} finally {
+			execute.mockRestore();
+		}
 	});
 
 	test("enforces server-side entity isolation across list, detail, enrich, recalculate, replay, and import", async () => {
@@ -713,5 +733,87 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 		expect(page.status).toBe(200);
 		const pageData = (await page.json()) as TargetPageDto;
 		expect(pageData.targets).toEqual(result.targets);
+	});
+
+	test("scopes scoring policy and its audit trail to the authenticated entity", async () => {
+		const policyPath = "/api/scoring-criteria";
+		const strongPolicy = await (
+			await apiFetch(policyPath, { token: strongToken })
+		).json();
+		const change = await apiFetch(`${policyPath}/naf`, {
+			method: "PATCH",
+			token: horusToken,
+			body: JSON.stringify({ weight: 81 }),
+		});
+		expect(change.status).toBe(200);
+		expect(await change.json()).toMatchObject({ key: "naf", weight: 81 });
+		expect(
+			await (await apiFetch(policyPath, { token: strongToken })).json(),
+		).toEqual(strongPolicy);
+
+		for (const [token, expectedNafWeight] of [
+			[horusToken, 81],
+			[strongToken, 25],
+		] as const) {
+			const response = await apiFetch("/api/targets", { token });
+			const [target] = (await response.json()) as TargetListItemDto[];
+			if (!target) throw new Error("Expected a seeded target.");
+			const recalculated = await apiFetch(
+				`/api/targets/${target.id}/recalculate`,
+				{ method: "POST", token },
+			);
+			expect(recalculated.status).toBe(200);
+			const detail = (await recalculated.json()) as TargetDetailDto;
+			expect(
+				detail.latestCalculation?.rulesSnapshot.find(
+					(rule) => rule.key === "naf",
+				)?.weight,
+			).toBe(expectedNafWeight);
+		}
+
+		const db = app.get<Database>(DATABASE_TOKEN);
+		const changes = await db
+			.select()
+			.from(scoringPolicyChanges)
+			.where(eq(scoringPolicyChanges.criterionKey, "naf"));
+		expect(changes).toContainEqual(
+			expect.objectContaining({
+				entity: "Horus",
+				changedByUserId: "user-horus-demo",
+				next: expect.objectContaining({ weight: 81 }),
+			}),
+		);
+		expect(changes.every((entry) => entry.entity === "Horus")).toBe(true);
+	});
+
+	test("provisions an analyst who can read but cannot update scoring policy", async () => {
+		const dbUrl = process.env.TEST_DATABASE_URL;
+		if (!dbUrl) throw new Error("Expected TEST_DATABASE_URL.");
+		const email = `analyst-${crypto.randomUUID()}@example.test`;
+		const password = crypto.randomUUID();
+		const id = await provisionUser(dbUrl, {
+			email,
+			name: "Analyst",
+			entity: "Strong",
+			password,
+		});
+		const db = app.get<Database>(DATABASE_TOKEN);
+		try {
+			const token = await signIn(email, password);
+			expect((await apiFetch("/api/scoring-criteria", { token })).status).toBe(
+				200,
+			);
+			expect(
+				(
+					await apiFetch("/api/scoring-criteria/naf", {
+						method: "PATCH",
+						token,
+						body: JSON.stringify({ weight: 100 }),
+					})
+				).status,
+			).toBe(403);
+		} finally {
+			await db.delete(user).where(eq(user.id, id));
+		}
 	});
 });

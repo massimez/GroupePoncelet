@@ -15,6 +15,10 @@
 			"types": "./src/migrate.ts",
 			"import": "./src/migrate.ts"
 		},
+		"./provision-user": {
+			"types": "./src/provision-user.ts",
+			"import": "./src/provision-user.ts"
+		},
 		"./seed": {
 			"types": "./src/seed.ts",
 			"import": "./src/seed.ts"
@@ -22,6 +26,7 @@
 	},
 	"scripts": {
 		"check-types": "tsc --noEmit",
+		"db:create-user": "bun src/provision-user.ts",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "bun src/migrate.ts",
 		"db:push": "drizzle-kit push",

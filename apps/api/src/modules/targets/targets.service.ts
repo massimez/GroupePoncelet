@@ -275,7 +275,9 @@ export class TargetsService {
 				"Le CSV est limité à 1 000 cibles par import.",
 			);
 		}
-		const activeRules = await this.scoringCriteriaService.getActiveRules();
+		const activeRules = await this.scoringCriteriaService.getActiveRules(
+			user.entity,
+		);
 		const importedAt = new Date().toISOString();
 
 		await this.db.transaction(async (tx) => {
@@ -378,7 +380,9 @@ export class TargetsService {
 			{ simulateFailure },
 		);
 
-		const activeRules = await this.scoringCriteriaService.getActiveRules();
+		const activeRules = await this.scoringCriteriaService.getActiveRules(
+			user.entity,
+		);
 		const enrichedFields: CriterionKey[] = [];
 		const unavailableFields: CriterionKey[] = [];
 		const detail = await this.db.transaction(async (tx) => {
@@ -466,7 +470,9 @@ export class TargetsService {
 		id: string,
 		user: AuthenticatedUser,
 	): Promise<TargetDetailDto> {
-		const activeRules = await this.scoringCriteriaService.getActiveRules();
+		const activeRules = await this.scoringCriteriaService.getActiveRules(
+			user.entity,
+		);
 		return this.db.transaction(async (tx) => {
 			const target = await this.getAuthorizedTarget(id, user.entity, tx);
 			await this.persistCalculationSnapshot(
@@ -484,7 +490,9 @@ export class TargetsService {
 		user: AuthenticatedUser,
 		includeTargets: boolean,
 	): Promise<RecalculateAllTargetsResponseDto> {
-		const activeRules = await this.scoringCriteriaService.getActiveRules();
+		const activeRules = await this.scoringCriteriaService.getActiveRules(
+			user.entity,
+		);
 		const recalculatedCount = await this.db.transaction(async (tx) => {
 			const entityTargets = await tx
 				.select()
