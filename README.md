@@ -4,19 +4,23 @@ Application full-stack TypeScript de notation pondérée des PME candidates au r
 
 ---
 
-## Démarrage rapide (en une commande)
+## Démarrage rapide
 
 ### Avec Docker Compose (recommandé)
+
+Pour la démonstration locale, définissez `SEED_DEMO_DATA=true` dans `.env` et renseignez `BETTER_AUTH_SECRET` avec une valeur générée par `openssl rand -hex 32`. Conservez cette valeur entre les redémarrages.
 
 ```bash
 docker compose up --build
 ```
 
+Par défaut, Compose prépare le schéma et les critères sans créer de comptes ni de cibles de démonstration. Pour un déploiement réel, utilisez une base dédiée qui ne contient pas les comptes de démonstration et configurez `BETTER_AUTH_URL`, `NEXT_PUBLIC_APP_URL` et `CORS_ORIGINS` pour votre domaine.
+
 > Sur les environnements rootless Podman : `podman-compose up --build` fonctionne à l'identique.
 
 Cette commande démarre automatiquement :
 1. **PostgreSQL 16** (`postgres`)
-2. **Migrations Drizzle + Seed idempotent** (`migrate` — comptes démo, critères par défaut et les 5 entreprises fictives du cas pratique + calculs initiaux)
+2. **Migrations Drizzle et données initiales** (`migrate` — critères par défaut, plus comptes et cibles fictifs si la démonstration est activée)
 3. **Service fictif de registre d'entreprises** (`registry`)
 4. **API REST NestJS + Swagger + Better Auth** (`api`)
 5. **Frontend Next.js** (`web`)
@@ -30,9 +34,11 @@ Cette commande démarre automatiquement :
 | Documentation OpenAPI / Swagger | http://localhost:3001/api/docs |
 | Registre d'entreprises fictif | http://localhost:3002/registre/111111111 |
 
+Les imports CSV acceptent jusqu’à 1 000 cibles par requête.
+
 ### Comptes de démonstration
 
-Deux utilisateurs pré-créés sont disponibles (et accessibles en un clic depuis la page de connexion) :
+Avec le mode démonstration activé, deux utilisateurs pré-créés sont disponibles (et accessibles en un clic depuis la page de connexion) :
 
 | Entité | E-mail | Mot de passe | Cibles visibles |
 | --- | --- | --- | --- |
@@ -46,8 +52,8 @@ Prérequis : [Bun](https://bun.sh) (`1.4+`) et une base PostgreSQL accessible vi
 ```bash
 bun install
 bun run db:migrate
-bun run db:seed
-bun run dev
+SEED_DEMO_DATA=true bun run db:seed
+NEXT_PUBLIC_DEMO_MODE=true bun run dev
 ```
 
 ---
@@ -59,8 +65,9 @@ bun run dev
 bun run --cwd packages/domain test
 
 # Tests E2E backend (Auth Better Auth, isolation 403 inter-entités, panne registre, rejeu historique)
-# Nécessite PostgreSQL démarré (via docker compose up postgres -d)
-bun run --cwd apps/api test
+# Créer au préalable une base PostgreSQL dédiée dont le nom se termine par _test.
+# Cette suite réinitialise les cibles, calculs et critères de la base de test.
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/poncelet_test bun run --cwd apps/api test
 
 # Vérification TypeScript stricte sur tout le monorepo
 bun run check-types
