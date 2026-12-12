@@ -210,18 +210,27 @@ describe("computeScore", () => {
 		expect(recalculatedWithNewRules.score).not.toBe(original.score);
 
 		// Replaying the original snapshot must reproduce the exact historical score
-		const replay = replayCalculation({
+		const recorded = {
+			...original,
 			inputsSnapshot,
 			rulesSnapshot: originalRulesSnapshot,
-			score: original.score,
-			completeness: original.completeness,
-			hasUnavailableCriteria: original.hasUnavailableCriteria,
-			criteriaResults: original.criteriaResults,
-		});
-
+		};
+		const replay = replayCalculation(recorded);
 		expect(replay.matchesRecorded).toBe(true);
 		expect(replay.recomputed.score).toBe(original.score);
 		expect(replay.recomputed.completeness).toBe(original.completeness);
+
+		expect(
+			replayCalculation({ ...recorded, totalWeight: recorded.totalWeight + 1 })
+				.matchesRecorded,
+		).toBe(false);
+		const criteriaResults = recorded.criteriaResults.map((result) => ({
+			...result,
+			origin: null,
+		}));
+		expect(
+			replayCalculation({ ...recorded, criteriaResults }).matchesRecorded,
+		).toBe(false);
 	});
 
 	test("formats score summary with completeness in French", () => {

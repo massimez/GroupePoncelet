@@ -25,9 +25,10 @@ interface CsvImportDialogProps {
 }
 
 function buildSampleCsv(entity: EntityName): string {
+	const siren = entity === "Horus" ? "666666666" : "777777777";
 	return [
 		"siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net",
-		`666666666,Zeta Cloud,${entity},1150000,,6201Z,Grand Est,`,
+		`${siren},Zeta Cloud,${entity},1150000,,6201Z,Grand Est,`,
 	].join("\n");
 }
 
@@ -50,6 +51,7 @@ export function CsvImportDialog({
 		},
 		onSuccess: (result) => {
 			queryClient.invalidateQueries({ queryKey: ["targets"] });
+			queryClient.invalidateQueries({ queryKey: ["target-detail"] });
 			toast.success(
 				`${result.importedCount} cible(s) importée(s) et notée(s) avec succès.`,
 			);

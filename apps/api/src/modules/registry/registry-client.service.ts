@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { isValidHeadcount } from "@workspace/domain";
 
 export interface RegistryRecord {
 	siren: string;
@@ -64,7 +65,7 @@ export class RegistryClientService {
 			const payload = (await response.json()) as Partial<RegistryRecord>;
 			if (
 				typeof payload.effectif !== "number" ||
-				!Number.isFinite(payload.effectif) ||
+				!isValidHeadcount(payload.effectif) ||
 				typeof payload.resultat_net !== "number" ||
 				!Number.isFinite(payload.resultat_net)
 			) {
@@ -78,7 +79,7 @@ export class RegistryClientService {
 				status: "ok",
 				data: {
 					siren: typeof payload.siren === "string" ? payload.siren : siren,
-					effectif: Math.trunc(payload.effectif),
+					effectif: payload.effectif,
 					resultat_net: payload.resultat_net,
 					fetchedAt:
 						typeof payload.fetchedAt === "string"

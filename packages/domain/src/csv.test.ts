@@ -66,4 +66,9 @@ describe("parseTargetsCsv", () => {
 
 		expect(() => parseTargetsCsv(duplicateSirenCsv)).toThrow(CsvParseError);
 	});
+	test("rejects a headcount outside the PostgreSQL integer range", () => {
+		const csv =
+			"siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net\n999999999,Limite SAS,Horus,1,2147483648,62,Grand Est,1";
+		expect(() => parseTargetsCsv(csv)).toThrow(CsvParseError);
+	});
 });

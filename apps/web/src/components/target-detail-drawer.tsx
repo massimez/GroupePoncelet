@@ -74,7 +74,10 @@ export function TargetDetailDrawer({
 			return enrichTarget(targetId, simulateFailure);
 		},
 		onSuccess: (result) => {
-			queryClient.setQueryData(["target-detail", targetId], result.target);
+			queryClient.setQueryData(
+				["target-detail", result.target.id],
+				result.target,
+			);
 			queryClient.invalidateQueries({ queryKey: ["targets"] });
 			if (result.registryStatus === "unavailable") {
 				toast.warning(result.message);
@@ -97,7 +100,7 @@ export function TargetDetailDrawer({
 			return recalculateTarget(targetId);
 		},
 		onSuccess: (updated) => {
-			queryClient.setQueryData(["target-detail", targetId], updated);
+			queryClient.setQueryData(["target-detail", updated.id], updated);
 			queryClient.invalidateQueries({ queryKey: ["targets"] });
 			toast.success("Score recalculé et archivé dans l'historique.");
 		},
@@ -363,7 +366,11 @@ export function TargetDetailDrawer({
 														.join(", ")}
 												</span>
 											</div>
-											{replay ? (
+											{replay && !replay.matchesRecorded ? (
+												<p className="text-destructive mt-2 text-xs">
+													Divergence détectée lors du rejeu.
+												</p>
+											) : replay ? (
 												<div className="mt-2 flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs text-emerald-800">
 													<CheckCircle2
 														aria-hidden="true"

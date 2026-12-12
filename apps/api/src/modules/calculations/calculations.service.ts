@@ -39,14 +39,7 @@ export class CalculationsService {
 			);
 		}
 
-		const verification = replayCalculation({
-			inputsSnapshot: row.calculation.inputsSnapshot,
-			rulesSnapshot: row.calculation.rulesSnapshot,
-			score: row.calculation.score,
-			completeness: row.calculation.completeness,
-			hasUnavailableCriteria: row.calculation.hasUnavailableCriteria,
-			criteriaResults: row.calculation.criteriaResults,
-		});
+		const verification = replayCalculation(row.calculation);
 
 		return {
 			calculationId: row.calculation.id,

@@ -27,7 +27,7 @@ import {
 	type TargetFieldValues,
 	type TriggerSource,
 } from "@workspace/domain";
-import { desc, eq, inArray } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 import type { AuthenticatedUser } from "../../core/auth/auth.types";
 import { DATABASE_TOKEN } from "../../core/database/database.module";
 import { RegistryClientService } from "../registry/registry-client.service";
@@ -152,7 +152,10 @@ export class TargetsService {
 			return [];
 		}
 
-		const targetIds = entityTargets.map((target) => target.id);
+		const targetIds = this.db
+			.select({ id: targets.id })
+			.from(targets)
+			.where(eq(targets.entity, entity));
 		const latestCalculations = await this.db
 			.selectDistinctOn([scoreCalculations.targetId])
 			.from(scoreCalculations)
@@ -204,93 +207,95 @@ export class TargetsService {
 			}
 		}
 
-		const sirens = parsedRows.map((row) => row.siren);
+		// Bound the work done in a single synchronous import transaction.
+		if (parsedRows.length > 1000) {
+			throw new BadRequestException(
+				"Le CSV est limité à 1 000 cibles par import.",
+			);
+		}
 		const activeRules = await this.scoringCriteriaService.getActiveRules();
 		const importedAt = new Date().toISOString();
 
 		await this.db.transaction(async (tx) => {
-			const existingBySiren = new Map<string, TargetRecord>();
-			if (sirens.length > 0) {
-				const existingRows = await tx
-					.select()
-					.from(targets)
-					.where(inArray(targets.siren, sirens));
-				for (const existing of existingRows) {
+			// Batch recalculation takes target locks in the same order.
+			parsedRows.sort((left, right) => left.siren.localeCompare(right.siren));
+			for (const row of parsedRows) {
+				const incoming = {
+					name: row.name,
+					revenue: row.values.chiffre_affaires,
+					headcount: row.values.effectif,
+					nafCode: row.values.naf,
+					region: row.values.region,
+					netIncome: row.values.resultat_net,
+				};
+				const csvMetadata = createEmptyFieldMetadata();
+				for (const key of CRITERION_KEYS) {
+					if (row.values[key] !== null) {
+						csvMetadata[key] = {
+							origin: "csv",
+							updatedAt: importedAt,
+							unavailable: false,
+						};
+					}
+				}
+
+				const [inserted] = await tx
+					.insert(targets)
+					.values({
+						...incoming,
+						siren: row.siren,
+						entity: user.entity,
+						fieldMetadata: csvMetadata,
+					})
+					.onConflictDoNothing({ target: targets.siren })
+					.returning();
+				let savedTarget = inserted;
+
+				if (!savedTarget) {
+					const [existing] = await tx
+						.select()
+						.from(targets)
+						.where(eq(targets.siren, row.siren))
+						.for("update");
+					if (!existing) {
+						throw new NotFoundException(`Cible introuvable (${row.siren}).`);
+					}
 					if (existing.entity !== user.entity) {
 						throw new ForbiddenException(
 							`Import refusé : le SIREN ${existing.siren} appartient déjà à une autre entité.`,
 						);
 					}
-					existingBySiren.set(existing.siren, existing);
-				}
-			}
-
-			for (const row of parsedRows) {
-				const existing = existingBySiren.get(row.siren);
-				const metadata = existing
-					? structuredClone(existing.fieldMetadata)
-					: createEmptyFieldMetadata();
-
-				for (const key of CRITERION_KEYS) {
-					if (row.values[key] !== null) {
-						metadata[key] = {
-							origin: "csv",
-							updatedAt: importedAt,
-							unavailable: false,
-						};
-					} else if (!existing) {
-						metadata[key] = {
-							origin: null,
-							updatedAt: null,
-							unavailable: false,
-						};
+					const metadata = existing.fieldMetadata;
+					for (const key of CRITERION_KEYS) {
+						if (row.values[key] !== null) {
+							metadata[key] = csvMetadata[key];
+						}
 					}
-				}
-
-				let savedTarget: TargetRecord | undefined;
-				if (existing) {
-					const [updated] = await tx
+					[savedTarget] = await tx
 						.update(targets)
 						.set({
-							name: row.name,
-							revenue: row.values.chiffre_affaires ?? existing.revenue,
-							headcount: row.values.effectif ?? existing.headcount,
-							nafCode: row.values.naf ?? existing.nafCode,
-							region: row.values.region ?? existing.region,
-							netIncome: row.values.resultat_net ?? existing.netIncome,
+							name: incoming.name,
+							revenue: incoming.revenue ?? existing.revenue,
+							headcount: incoming.headcount ?? existing.headcount,
+							nafCode: incoming.nafCode ?? existing.nafCode,
+							region: incoming.region ?? existing.region,
+							netIncome: incoming.netIncome ?? existing.netIncome,
 							fieldMetadata: metadata,
-							updatedAt: new Date(),
 						})
 						.where(eq(targets.id, existing.id))
 						.returning();
-					savedTarget = updated;
-				} else {
-					const [inserted] = await tx
-						.insert(targets)
-						.values({
-							siren: row.siren,
-							name: row.name,
-							entity: user.entity,
-							revenue: row.values.chiffre_affaires,
-							headcount: row.values.effectif,
-							nafCode: row.values.naf,
-							region: row.values.region,
-							netIncome: row.values.resultat_net,
-							fieldMetadata: metadata,
-						})
-						.returning();
-					savedTarget = inserted;
 				}
 
-				if (savedTarget) {
-					await this.persistCalculationSnapshot(
-						savedTarget,
-						activeRules,
-						user.id,
-						"import",
-						tx,
-					);
+				if (!savedTarget) {
+					throw new NotFoundException(`Cible introuvable (${row.siren}).`);
 				}
+				await this.persistCalculationSnapshot(
+					savedTarget,
+					activeRules,
+					user.id,
+					"import",
+					tx,
+				);
 			}
 		});
 
@@ -312,72 +317,44 @@ export class TargetsService {
 			{ simulateFailure },
 		);
 
-		const metadata: TargetFieldMetadata = structuredClone(target.fieldMetadata);
-		let nextHeadcount = target.headcount;
-		let nextNetIncome = target.netIncome;
+		const activeRules = await this.scoringCriteriaService.getActiveRules();
 		const enrichedFields: CriterionKey[] = [];
 		const unavailableFields: CriterionKey[] = [];
+		const detail = await this.db.transaction(async (tx) => {
+			const target = await this.getAuthorizedTarget(id, user.entity, tx);
+			const metadata: TargetFieldMetadata = structuredClone(
+				target.fieldMetadata,
+			);
+			const values = {
+				effectif: target.headcount,
+				resultat_net: target.netIncome,
+			};
+			for (const key of ["effectif", "resultat_net"] as const) {
+				if (values[key] !== null) {
+					continue;
+				}
+				if (registryResult.status === "ok") {
+					values[key] = registryResult.data[key];
+					metadata[key] = {
+						origin: "registre",
+						updatedAt: registryResult.data.fetchedAt,
+						unavailable: false,
+					};
+					enrichedFields.push(key);
+				} else {
+					const unavailable = registryResult.status === "unavailable";
+					metadata[key] = { origin: null, updatedAt: null, unavailable };
+					if (unavailable) {
+						unavailableFields.push(key);
+					}
+				}
+			}
 
-		if (registryResult.status === "ok") {
-			if (nextHeadcount === null) {
-				nextHeadcount = registryResult.data.effectif;
-				metadata.effectif = {
-					origin: "registre",
-					updatedAt: registryResult.data.fetchedAt,
-					unavailable: false,
-				};
-				enrichedFields.push("effectif");
-			}
-			if (nextNetIncome === null) {
-				nextNetIncome = registryResult.data.resultat_net;
-				metadata.resultat_net = {
-					origin: "registre",
-					updatedAt: registryResult.data.fetchedAt,
-					unavailable: false,
-				};
-				enrichedFields.push("resultat_net");
-			}
-		} else if (registryResult.status === "not_found") {
-			if (nextHeadcount === null) {
-				metadata.effectif = {
-					origin: null,
-					updatedAt: null,
-					unavailable: false,
-				};
-			}
-			if (nextNetIncome === null) {
-				metadata.resultat_net = {
-					origin: null,
-					updatedAt: null,
-					unavailable: false,
-				};
-			}
-		} else {
-			if (nextHeadcount === null) {
-				metadata.effectif = {
-					origin: null,
-					updatedAt: null,
-					unavailable: true,
-				};
-				unavailableFields.push("effectif");
-			}
-			if (nextNetIncome === null) {
-				metadata.resultat_net = {
-					origin: null,
-					updatedAt: null,
-					unavailable: true,
-				};
-				unavailableFields.push("resultat_net");
-			}
-		}
-
-		const activeRules = await this.scoringCriteriaService.getActiveRules();
-		const updatedTarget = await this.db.transaction(async (tx) => {
 			const [saved] = await tx
 				.update(targets)
 				.set({
-					headcount: nextHeadcount,
-					netIncome: nextNetIncome,
+					headcount: values.effectif,
+					netIncome: values.resultat_net,
 					fieldMetadata: metadata,
 					updatedAt: new Date(),
 				})
@@ -396,10 +373,8 @@ export class TargetsService {
 				tx,
 			);
 
-			return saved;
+			return this.buildTargetDetail(saved, tx);
 		});
-
-		const detail = await this.buildTargetDetail(updatedTarget);
 
 		let message: string;
 		if (registryResult.status === "ok") {
@@ -430,27 +405,31 @@ export class TargetsService {
 		id: string,
 		user: AuthenticatedUser,
 	): Promise<TargetDetailDto> {
-		const target = await this.getAuthorizedTarget(id, user.entity);
 		const activeRules = await this.scoringCriteriaService.getActiveRules();
-		await this.persistCalculationSnapshot(
-			target,
-			activeRules,
-			user.id,
-			"manual_recalculate",
-		);
-		return this.buildTargetDetail(target);
+		return this.db.transaction(async (tx) => {
+			const target = await this.getAuthorizedTarget(id, user.entity, tx);
+			await this.persistCalculationSnapshot(
+				target,
+				activeRules,
+				user.id,
+				"manual_recalculate",
+				tx,
+			);
+			return this.buildTargetDetail(target, tx);
+		});
 	}
 
 	async recalculateAllForEntity(
 		user: AuthenticatedUser,
 	): Promise<RecalculateAllTargetsResponseDto> {
-		const entityTargets = await this.db
-			.select()
-			.from(targets)
-			.where(eq(targets.entity, user.entity));
-
 		const activeRules = await this.scoringCriteriaService.getActiveRules();
-		await this.db.transaction(async (tx) => {
+		const recalculatedCount = await this.db.transaction(async (tx) => {
+			const entityTargets = await tx
+				.select()
+				.from(targets)
+				.where(eq(targets.entity, user.entity))
+				.orderBy(targets.siren)
+				.for("update");
 			for (const target of entityTargets) {
 				await this.persistCalculationSnapshot(
 					target,
@@ -460,24 +439,26 @@ export class TargetsService {
 					tx,
 				);
 			}
+			return entityTargets.length;
 		});
 
-		const updated = await this.findAllForEntity(user.entity);
 		return {
-			recalculatedCount: entityTargets.length,
-			targets: updated,
+			recalculatedCount,
+			targets: await this.findAllForEntity(user.entity),
 		};
 	}
 
 	private async getAuthorizedTarget(
 		id: string,
 		entity: EntityName,
+		tx?: DbTransaction,
 	): Promise<TargetRecord> {
-		const [target] = await this.db
+		const query = (tx ?? this.db)
 			.select()
 			.from(targets)
 			.where(eq(targets.id, id))
 			.limit(1);
+		const [target] = await (tx ? query.for("update") : query);
 
 		if (!target) {
 			throw new NotFoundException(`Cible introuvable (${id}).`);
@@ -494,12 +475,16 @@ export class TargetsService {
 
 	private async buildTargetDetail(
 		target: TargetRecord,
+		executor: DbExecutor = this.db,
 	): Promise<TargetDetailDto> {
-		const history = await this.db
+		const history = await executor
 			.select()
 			.from(scoreCalculations)
 			.where(eq(scoreCalculations.targetId, target.id))
-			.orderBy(desc(scoreCalculations.calculatedAt));
+			.orderBy(
+				desc(scoreCalculations.calculatedAt),
+				desc(scoreCalculations.id),
+			);
 
 		const latest = history[0] ?? null;
 		return {
@@ -513,7 +498,7 @@ export class TargetsService {
 		rules: readonly ScoringCriterionRule[],
 		userId: string | null,
 		triggerSource: TriggerSource,
-		executor: DbExecutor = this.db,
+		executor: DbTransaction,
 	): Promise<ScoreCalculationRecord> {
 		const inputsSnapshot = buildInputsSnapshot(
 			extractFieldValues(target),
@@ -527,6 +512,8 @@ export class TargetsService {
 				targetId: target.id,
 				triggeredByUserId: userId,
 				triggerSource,
+				// PostgreSQL now() is the transaction start, which may precede the row lock.
+				calculatedAt: sql`clock_timestamp() AT TIME ZONE 'UTC'`,
 				inputsSnapshot,
 				rulesSnapshot: rules.map((r) => ({ ...r })),
 				criteriaResults: computed.criteriaResults,

@@ -1,6 +1,7 @@
 import {
 	ENTITIES,
 	isEntityName,
+	isValidHeadcount,
 	type ParsedCsvTarget,
 	type TargetFieldValues,
 } from "./types";
@@ -62,7 +63,6 @@ function parseOptionalNumber(
 	raw: string,
 	columnName: string,
 	lineNumber: number,
-	options: { integerOnly?: boolean } = {},
 ): number | null {
 	const trimmed = raw.trim();
 	if (trimmed.length === 0) {
@@ -72,11 +72,6 @@ function parseOptionalNumber(
 	if (!Number.isFinite(parsed)) {
 		throw new CsvParseError(
 			`Ligne ${lineNumber} : valeur numérique invalide pour "${columnName}" ("${trimmed}").`,
-		);
-	}
-	if (options.integerOnly && !Number.isInteger(parsed)) {
-		throw new CsvParseError(
-			`Ligne ${lineNumber} : "${columnName}" doit être un entier ("${trimmed}").`,
 		);
 	}
 	return parsed;
@@ -160,15 +155,24 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 			);
 		}
 
+		const headcount = parseOptionalNumber(
+			cell("effectif"),
+			"effectif",
+			lineNumber,
+		);
+		if (headcount !== null && !isValidHeadcount(headcount)) {
+			throw new CsvParseError(
+				`Ligne ${lineNumber} : l’effectif doit être un entier compris entre 0 et 2147483647.`,
+			);
+		}
+
 		const values: TargetFieldValues = {
 			chiffre_affaires: parseOptionalNumber(
 				cell("chiffre_affaires"),
 				"chiffre_affaires",
 				lineNumber,
 			),
-			effectif: parseOptionalNumber(cell("effectif"), "effectif", lineNumber, {
-				integerOnly: true,
-			}),
+			effectif: headcount,
 			naf: parseOptionalText(cell("naf")),
 			region: parseOptionalText(cell("region")),
 			resultat_net: parseOptionalNumber(

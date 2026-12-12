@@ -162,13 +162,20 @@ export function replayCalculation(
 				expected !== undefined &&
 				item.key === expected.key &&
 				item.weight === expected.weight &&
-				item.status === expected.status
+				item.status === expected.status &&
+				item.label === expected.label &&
+				item.value === expected.value &&
+				item.origin === expected.origin &&
+				item.updatedAt === expected.updatedAt
 			);
 		});
 
 	const matchesRecorded =
 		recomputed.score === recorded.score &&
 		recomputed.completeness === recorded.completeness &&
+		recomputed.matchedWeight === recorded.matchedWeight &&
+		recomputed.knownWeight === recorded.knownWeight &&
+		recomputed.totalWeight === recorded.totalWeight &&
 		recomputed.hasUnavailableCriteria === recorded.hasUnavailableCriteria &&
 		sameCriteria;
 

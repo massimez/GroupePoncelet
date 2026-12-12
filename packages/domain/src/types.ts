@@ -101,12 +101,10 @@ export interface ScoreComputationResult {
 	criteriaResults: CriterionEvaluationResult[];
 }
 
-export interface RecordedCalculationSnapshot {
+export interface RecordedCalculationSnapshot
+	extends Omit<ScoreComputationResult, "criteriaResults"> {
 	inputsSnapshot: ScoringInputsSnapshot;
 	rulesSnapshot: readonly ScoringCriterionRule[];
-	score: number | null;
-	completeness: number;
-	hasUnavailableCriteria: boolean;
 	criteriaResults: readonly CriterionEvaluationResult[];
 }
 
@@ -138,4 +136,8 @@ export function createEmptyFieldMetadata(): TargetFieldMetadata {
 		region: { origin: null, updatedAt: null, unavailable: false },
 		resultat_net: { origin: null, updatedAt: null, unavailable: false },
 	};
+}
+
+export function isValidHeadcount(value: number): boolean {
+	return Number.isInteger(value) && value >= 0 && value <= 2_147_483_647;
 }
