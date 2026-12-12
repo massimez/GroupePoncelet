@@ -3,7 +3,6 @@ import type { AddressInfo } from "node:net";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import {
 	createDbConnection,
-	getDatabaseUrl,
 	scoreCalculations,
 	scoringCriteria,
 	targets,
@@ -25,6 +24,11 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 	let registryServer: ReturnType<typeof createRegistryServer>;
 	let horusToken: string;
 	let strongToken: string;
+	const originalEnv = {
+		DATABASE_URL: process.env.DATABASE_URL,
+		REGISTRY_URL: process.env.REGISTRY_URL,
+		REGISTRY_TIMEOUT_MS: process.env.REGISTRY_TIMEOUT_MS,
+	};
 
 	async function signIn(email: string, password: string): Promise<string> {
 		const res = await fetch(`${apiBaseUrl}/api/auth/sign-in/email`, {
@@ -62,7 +66,19 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 	}
 
 	beforeAll(async () => {
-		const dbUrl = getDatabaseUrl();
+		const dbUrl = process.env.TEST_DATABASE_URL;
+		if (!dbUrl || !/^\/[a-zA-Z0-9_]*_test$/.test(new URL(dbUrl).pathname)) {
+			throw new Error(
+				"TEST_DATABASE_URL must point to a dedicated PostgreSQL database ending in _test.",
+			);
+		}
+		if (
+			originalEnv.DATABASE_URL &&
+			new URL(originalEnv.DATABASE_URL).pathname === new URL(dbUrl).pathname
+		) {
+			throw new Error("The application and test database names must differ.");
+		}
+		process.env.DATABASE_URL = dbUrl;
 		await runMigrations(dbUrl);
 
 		// Reset domain tables so E2E starts from a deterministic seeded state
@@ -92,7 +108,6 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 		const httpServer = app.getHttpServer();
 		const address = httpServer.address() as AddressInfo;
 		apiBaseUrl = `http://127.0.0.1:${address.port}`;
-		process.env.BETTER_AUTH_URL = apiBaseUrl;
 
 		const horusUser = DEMO_USERS[0];
 		const strongUser = DEMO_USERS[1];
@@ -105,9 +120,18 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 
 	afterAll(async () => {
 		await app?.close();
-		await new Promise<void>((resolve) => {
-			registryServer?.close(() => resolve());
-		});
+		if (registryServer) {
+			await new Promise<void>((resolve) => {
+				registryServer.close(() => resolve());
+			});
+		}
+		for (const [key, value] of Object.entries(originalEnv)) {
+			if (value === undefined) {
+				delete process.env[key];
+			} else {
+				process.env[key] = value;
+			}
+		}
 	});
 
 	test("rejects unauthenticated requests to protected endpoints while keeping /api/health public", async () => {
