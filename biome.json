@@ -9,6 +9,7 @@
 			"!**/node_modules",
 			"!**/.turbo",
 			"!**/bun.lock",
+			"!skills-lock.json",
 			"!**/coverage",
 			"!packages/db/migrations/**/*.sql",
 			"!packages/db/migrations/meta/*.json",
