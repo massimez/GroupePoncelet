@@ -22,16 +22,17 @@ function parseTrustedOrigins(): string[] {
 }
 
 function resolveAuthSecret(): string {
+	const developmentSecret = "poncelet-dev-secret-change-in-production-32chars";
 	const secret = process.env.BETTER_AUTH_SECRET?.trim();
-	if (secret && secret.length > 0) {
-		return secret;
-	}
-	if (process.env.NODE_ENV === "production") {
+	if (
+		process.env.NODE_ENV === "production" &&
+		(!secret || secret.length < 32 || secret === developmentSecret)
+	) {
 		throw new Error(
-			"BETTER_AUTH_SECRET environment variable is required in production",
+			"BETTER_AUTH_SECRET must be a deployment secret of at least 32 characters in production",
 		);
 	}
-	return "poncelet-dev-secret-change-in-production-32chars";
+	return secret || developmentSecret;
 }
 
 export function createAuthInstance(db: Database) {

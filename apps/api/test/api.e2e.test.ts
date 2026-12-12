@@ -91,7 +91,7 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 			await close();
 		}
 
-		await seedDatabase(dbUrl);
+		await seedDatabase(dbUrl, { demo: true });
 
 		// Start real mock registry server on ephemeral port
 		registryServer = createRegistryServer();
