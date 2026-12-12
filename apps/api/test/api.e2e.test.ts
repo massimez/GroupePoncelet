@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { AddressInfo } from "node:net";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import {
+	account,
 	createDbConnection,
 	scoreCalculations,
 	scoringCriteria,
@@ -9,9 +10,15 @@ import {
 } from "@workspace/db";
 import { runMigrations } from "@workspace/db/migrate";
 import { DEMO_USERS, seedDatabase } from "@workspace/db/seed";
+import { eq } from "drizzle-orm";
 import { createRegistryServer } from "../../registry/src/index";
 import { createConfiguredApp } from "../src/app.factory";
 import type { ReplayCalculationResponseDto } from "../src/modules/calculations/dto/replay-calculation-response.dto";
+import {
+	RegistryClientService,
+	type RegistryFetchResult,
+} from "../src/modules/registry/registry-client.service";
+import type { ScoringCriterionResponseDto } from "../src/modules/scoring-criteria/dto/scoring-criterion-response.dto";
 import type {
 	EnrichTargetResultDto,
 	TargetDetailDto,
@@ -356,5 +363,155 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 		);
 		expect(byKey.effectif).toBe("unknown");
 		expect(byKey.resultat_net).toBe("unknown");
+	});
+
+	test("preserves a CSV import that completes during registry enrichment", async () => {
+		const header =
+			"siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net";
+		const importTarget = (headcount: string) =>
+			apiFetch("/api/targets/import", {
+				method: "POST",
+				token: horusToken,
+				body: JSON.stringify({
+					csv: `${header}\n888888888,Concurrent SAS,Horus,900000,${headcount},6201Z,Grand Est,`,
+				}),
+			});
+		const form = new FormData();
+		form.set(
+			"file",
+			new File(
+				[`${header}\n888888888,Concurrent SAS,Horus,900000,,6201Z,Grand Est,`],
+				"cibles.csv",
+				{ type: "text/csv" },
+			),
+		);
+		const created = await apiFetch("/api/targets/import", {
+			method: "POST",
+			token: horusToken,
+			body: form,
+		});
+		expect(created.status).toBe(200);
+		const { targets } = (await created.json()) as {
+			targets: TargetListItemDto[];
+		};
+		const target = targets.find((item) => item.siren === "888888888");
+		if (!target) throw new Error("Expected imported target");
+
+		const entered = Promise.withResolvers<void>();
+		const registry = Promise.withResolvers<RegistryFetchResult>();
+		const fetchCompany = spyOn(
+			app.get(RegistryClientService),
+			"fetchCompany",
+		).mockImplementationOnce(() => {
+			entered.resolve();
+			return registry.promise;
+		});
+		const pending = apiFetch(`/api/targets/${target.id}/enrich`, {
+			method: "POST",
+			token: horusToken,
+		});
+		try {
+			await Promise.race([
+				entered.promise,
+				pending.then((response) => {
+					throw new Error(`Enrichment completed early: ${response.status}`);
+				}),
+			]);
+			expect((await importTarget("23")).status).toBe(200);
+		} finally {
+			registry.resolve({ status: "unavailable", reason: "Panne simulée" });
+			fetchCompany.mockRestore();
+		}
+		const response = await pending;
+		expect(response.status).toBe(200);
+		const result = (await response.json()) as EnrichTargetResultDto;
+		expect(result.target.values.effectif).toBe(23);
+		expect(result.target.fieldMetadata.effectif.origin).toBe("csv");
+		expect(result.target.latestCalculation?.inputsSnapshot.effectif.value).toBe(
+			23,
+		);
+		expect(result.unavailableFields).toEqual(["resultat_net"]);
+	});
+
+	test("rejects null criteria and rolls back a batch when a later criterion conflicts", async () => {
+		const request = (path: string, body: unknown) =>
+			apiFetch(path, {
+				method: "PATCH",
+				token: horusToken,
+				body: JSON.stringify(body),
+			});
+		const listCriteria = async () =>
+			(await (
+				await apiFetch("/api/scoring-criteria", { token: horusToken })
+			).json()) as ScoringCriterionResponseDto[];
+		expect(
+			(await request("/api/scoring-criteria/naf", { prefixes: null })).status,
+		).toBe(400);
+
+		const criteria = await listCriteria();
+		const revenue = criteria.find((item) => item.key === "chiffre_affaires");
+		const naf = criteria.find((item) => item.key === "naf");
+		if (!revenue || !naf) throw new Error("Expected seeded criteria");
+		const updates = [
+			{
+				key: revenue.key,
+				weight: revenue.weight + 1,
+				expectedUpdatedAt: revenue.updatedAt,
+			},
+			{
+				key: naf.key,
+				weight: naf.weight + 1,
+				expectedUpdatedAt: "2000-01-01T00:00:00.000Z",
+			},
+		] as const;
+		expect((await request("/api/scoring-criteria", { updates })).status).toBe(
+			409,
+		);
+		expect(await listCriteria()).toEqual(criteria);
+		const currentUpdates = [
+			updates[0],
+			{ ...updates[1], expectedUpdatedAt: naf.updatedAt },
+		];
+		expect(
+			(await request("/api/scoring-criteria", { updates: currentUpdates }))
+				.status,
+		).toBe(200);
+		const updated = await listCriteria();
+		expect(updated.find((item) => item.key === revenue.key)?.weight).toBe(
+			revenue.weight + 1,
+		);
+		expect(updated.find((item) => item.key === naf.key)?.weight).toBe(
+			naf.weight + 1,
+		);
+	});
+
+	test("repairs a demo user without credentials and a demo target without a snapshot on reseed", async () => {
+		const dbUrl = process.env.DATABASE_URL;
+		const { db, close } = createDbConnection(dbUrl);
+		try {
+			const [target] = await db
+				.select({ id: targets.id })
+				.from(targets)
+				.where(eq(targets.siren, "111111111"));
+			const demoUser = DEMO_USERS.find(({ entity }) => entity === "Horus");
+			if (!target || !demoUser) throw new Error("Expected demo fixtures");
+
+			await db.delete(account).where(eq(account.userId, demoUser.id));
+			await db
+				.delete(scoreCalculations)
+				.where(eq(scoreCalculations.targetId, target.id));
+			await seedDatabase(dbUrl, { demo: true });
+			await seedDatabase(dbUrl, { demo: true });
+
+			await signIn(demoUser.email, demoUser.password);
+			const calculations = await db
+				.select()
+				.from(scoreCalculations)
+				.where(eq(scoreCalculations.targetId, target.id));
+			expect(calculations).toHaveLength(1);
+			expect(calculations[0]?.triggerSource).toBe("seed");
+		} finally {
+			await close();
+		}
 	});
 });

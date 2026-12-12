@@ -11,4 +11,21 @@ describe("OpenAPI contract freshness", () => {
 		const generated = await generateOpenApiJson();
 		expect(committed).toBe(generated);
 	});
+
+	test("documents cookie authentication and multipart CSV files", () => {
+		const document = JSON.parse(readFileSync(OPENAPI_OUTPUT_PATH, "utf8"));
+		const targets = document.paths["/api/targets"].get;
+		expect(targets.security).toContainEqual({ cookie: [] });
+		expect(document.components.securitySchemes.cookie.in).toBe("cookie");
+		const request = document.paths["/api/targets/import"].post.requestBody;
+		expect(request.content["application/json"].schema.$ref).toContain(
+			"ImportTargetsCsvDto",
+		);
+		expect(
+			request.content["multipart/form-data"].schema.properties.file,
+		).toEqual({
+			type: "string",
+			format: "binary",
+		});
+	});
 });
