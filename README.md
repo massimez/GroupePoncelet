@@ -34,7 +34,9 @@ Cette commande démarre automatiquement :
 | Documentation OpenAPI / Swagger | http://localhost:3001/api/docs |
 | Registre d'entreprises fictif | http://localhost:3002/registre/111111111 |
 
-Les imports CSV acceptent jusqu’à 1 000 cibles par requête.
+Les imports CSV acceptent jusqu’à 1 000 cibles par requête. Le tableau affiche 25 cibles par page et permet de rechercher une entreprise par nom et de trier les résultats. L’API du tableau est `GET /api/targets/page` et accepte les paramètres `page`, `limit` (100 maximum), `search`, `sortBy` et `order`.
+
+Les routes d’import et de recalcul global acceptent `includeTargets=false` pour renvoyer uniquement le nombre de cibles traitées.
 
 ### Comptes de démonstration
 
@@ -119,7 +121,7 @@ bun run build
 
 - **Tests E2E navigateur (Playwright)** couvrant le parcours complet connexion → import CSV → simulation panne registre → édition de poids → rejeu historique.
 - **Comparateur visuel de snapshots** : afficher un diff clair entre deux versions d'un calcul (poids modifiés, champ enrichi, impact exact en points sur la note).
-- **Pagination, filtres et recherche côté serveur** sur `GET /api/targets` (filtrer par statut de complétude, plage de score, code NAF ou recherche SIREN/nom) ainsi qu'un export CSV/Excel des cibles notées.
+- **Filtres supplémentaires** par statut de complétude, plage de score et code NAF, ainsi qu’un export CSV/Excel des cibles notées.
 - **Gestion fine des rôles au sein d'une entité** (ex. *Analyste* en lecture/enrichissement vs *Directeur M&A* autorisé à modifier les pondérations globales, avec journal d'audit des changements de règles).
 - **Observabilité production** : logs JSON structurés avec `requestId`, métriques Prometheus/OpenTelemetry sur la latence et le taux d'erreur du registre externe.
 

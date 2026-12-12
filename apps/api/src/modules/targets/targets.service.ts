@@ -27,7 +27,7 @@ import {
 	type TargetFieldValues,
 	type TriggerSource,
 } from "@workspace/domain";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, type SQL, sql } from "drizzle-orm";
 import type { AuthenticatedUser } from "../../core/auth/auth.types";
 import { DATABASE_TOKEN } from "../../core/database/database.module";
 import { RegistryClientService } from "../registry/registry-client.service";
@@ -40,6 +40,7 @@ import type {
 	TargetDetailDto,
 	TargetListItemDto,
 } from "./dto/target.dto";
+import type { TargetPageDto, TargetPageQueryDto } from "./dto/target-page.dto";
 
 export type {
 	CalculationSummaryDto,
@@ -106,32 +107,6 @@ function toTargetListItem(
 	};
 }
 
-function compareTargetItems(
-	a: TargetListItemDto,
-	b: TargetListItemDto,
-): number {
-	const scoreA = a.latestCalculation?.score ?? null;
-	const scoreB = b.latestCalculation?.score ?? null;
-
-	if (scoreA === null && scoreB !== null) {
-		return 1;
-	}
-	if (scoreA !== null && scoreB === null) {
-		return -1;
-	}
-	if (scoreA !== null && scoreB !== null && scoreA !== scoreB) {
-		return scoreB - scoreA;
-	}
-
-	const compA = a.latestCalculation?.completeness ?? 0;
-	const compB = b.latestCalculation?.completeness ?? 0;
-	if (compA !== compB) {
-		return compB - compA;
-	}
-
-	return a.name.localeCompare(b.name, "fr");
-}
-
 @Injectable()
 export class TargetsService {
 	constructor(
@@ -143,20 +118,115 @@ export class TargetsService {
 	) {}
 
 	async findAllForEntity(entity: EntityName): Promise<TargetListItemDto[]> {
-		const entityTargets = await this.db
+		const rows = await this.targetRows(this.db, entity);
+		return rows.map((row) => toTargetListItem(row.targets, row.latest));
+	}
+
+	async findPageForEntity(
+		entity: EntityName,
+		{
+			page: requestedPage = 1,
+			limit = 25,
+			search,
+			sortBy,
+			order,
+		}: TargetPageQueryDto,
+	): Promise<TargetPageDto> {
+		const term = search?.trim();
+		const matchesName = term
+			? ilike(targets.name, `%${term.replace(/[\\%_]/g, "\\$&")}%`)
+			: undefined;
+		const scope = eq(targets.entity, entity);
+		return this.db.transaction(
+			async (tx) => {
+				const latest = this.latestCalculations(tx, entity);
+				const joinLatest = eq(latest.targetId, targets.id);
+				const [summary] = await tx
+					.select({
+						total:
+							sql<number>`count(*) filter (where ${matchesName ?? sql`true`})`.mapWith(
+								Number,
+							),
+						entityTotal: sql<number>`count(*)`.mapWith(Number),
+						averageScore: sql<number | null>`avg(${latest.score})`.mapWith(
+							Number,
+						),
+						unavailableCount:
+							sql<number>`count(*) filter (where ${latest.hasUnavailableCriteria})`.mapWith(
+								Number,
+							),
+					})
+					.from(targets)
+					.leftJoin(latest, joinLatest)
+					.where(scope);
+
+				const total = summary?.total ?? 0;
+				const page = Math.min(
+					requestedPage,
+					Math.max(1, Math.ceil(total / limit)),
+				);
+				const rows = await this.targetRows(
+					tx,
+					entity,
+					{ sortBy, order },
+					matchesName,
+				)
+					.limit(limit)
+					.offset((page - 1) * limit);
+
+				return {
+					targets: rows.map((row) => toTargetListItem(row.targets, row.latest)),
+					page,
+					limit,
+					total,
+					entityTotal: summary?.entityTotal ?? 0,
+					averageScore: summary?.averageScore ?? null,
+					unavailableCount: summary?.unavailableCount ?? 0,
+				};
+			},
+			{ isolationLevel: "repeatable read", accessMode: "read only" },
+		);
+	}
+
+	private targetRows(
+		executor: DbExecutor,
+		entity: EntityName,
+		{
+			sortBy = "score",
+			order = "desc",
+		}: Pick<TargetPageQueryDto, "sortBy" | "order"> = {},
+		matchesName?: SQL,
+	) {
+		const latest = this.latestCalculations(executor, entity);
+		const normalizedName = sql`lower(${targets.name})`;
+		const completeness = sql`coalesce(${latest.completeness}, 0)`;
+		const sortColumn = {
+			score: latest.score,
+			completeness,
+			name: normalizedName,
+			calculatedAt: latest.calculatedAt,
+			siren: targets.siren,
+		}[sortBy];
+		const direction = order === "asc" ? asc : desc;
+		return executor
 			.select()
 			.from(targets)
-			.where(eq(targets.entity, entity));
+			.leftJoin(latest, eq(latest.targetId, targets.id))
+			.where(and(eq(targets.entity, entity), matchesName))
+			.orderBy(
+				sql`${direction(sortColumn)} nulls last`,
+				desc(completeness),
+				asc(normalizedName),
+				asc(targets.id),
+			);
+	}
 
-		if (entityTargets.length === 0) {
-			return [];
-		}
-
-		const targetIds = this.db
+	private latestCalculations(executor: DbExecutor, entity: EntityName) {
+		const targetIds = executor
 			.select({ id: targets.id })
 			.from(targets)
 			.where(eq(targets.entity, entity));
-		const latestCalculations = await this.db
+		return executor
 			.selectDistinctOn([scoreCalculations.targetId])
 			.from(scoreCalculations)
 			.where(inArray(scoreCalculations.targetId, targetIds))
@@ -164,17 +234,8 @@ export class TargetsService {
 				scoreCalculations.targetId,
 				desc(scoreCalculations.calculatedAt),
 				desc(scoreCalculations.id),
-			);
-
-		const latestByTargetId = new Map<string, ScoreCalculationRecord>(
-			latestCalculations.map((calc) => [calc.targetId, calc]),
-		);
-
-		return entityTargets
-			.map((target) =>
-				toTargetListItem(target, latestByTargetId.get(target.id) ?? null),
 			)
-			.sort(compareTargetItems);
+			.as("latest");
 	}
 
 	async findOneForEntity(
@@ -188,6 +249,7 @@ export class TargetsService {
 	async importCsv(
 		csvText: string,
 		user: AuthenticatedUser,
+		includeTargets: boolean,
 	): Promise<ImportTargetsResponseDto> {
 		let parsedRows: ReturnType<typeof parseTargetsCsv>;
 		try {
@@ -299,11 +361,10 @@ export class TargetsService {
 			}
 		});
 
-		const updatedList = await this.findAllForEntity(user.entity);
-		return {
-			importedCount: parsedRows.length,
-			targets: updatedList,
-		};
+		const importedCount = parsedRows.length;
+		return includeTargets
+			? { importedCount, targets: await this.findAllForEntity(user.entity) }
+			: { importedCount };
 	}
 
 	async enrichTarget(
@@ -421,6 +482,7 @@ export class TargetsService {
 
 	async recalculateAllForEntity(
 		user: AuthenticatedUser,
+		includeTargets: boolean,
 	): Promise<RecalculateAllTargetsResponseDto> {
 		const activeRules = await this.scoringCriteriaService.getActiveRules();
 		const recalculatedCount = await this.db.transaction(async (tx) => {
@@ -442,10 +504,9 @@ export class TargetsService {
 			return entityTargets.length;
 		});
 
-		return {
-			recalculatedCount,
-			targets: await this.findAllForEntity(user.entity),
-		};
+		return includeTargets
+			? { recalculatedCount, targets: await this.findAllForEntity(user.entity) }
+			: { recalculatedCount };
 	}
 
 	private async getAuthorizedTarget(

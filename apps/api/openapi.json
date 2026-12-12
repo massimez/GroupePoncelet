@@ -199,10 +199,119 @@
         ]
       }
     },
+    "/api/targets/page": {
+      "get": {
+        "operationId": "TargetsController_findPage",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Recherche dans le nom de l’entreprise",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "score",
+              "type": "string",
+              "enum": [
+                "score",
+                "completeness",
+                "name",
+                "calculatedAt",
+                "siren"
+              ]
+            }
+          },
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TargetPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paramètres de pagination ou de tri invalides"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Rechercher et trier les cibles de l’entité par page",
+        "tags": [
+          "Cibles d'acquisition"
+        ]
+      }
+    },
     "/api/targets/import": {
       "post": {
         "operationId": "TargetsController_importCsv",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "includeTargets",
+            "required": false,
+            "in": "query",
+            "description": "Inclure la liste complète des cibles dans la réponse",
+            "schema": {
+              "default": "true",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
         "requestBody": {
           "required": false,
           "content": {
@@ -274,7 +383,22 @@
     "/api/targets/recalculate": {
       "post": {
         "operationId": "TargetsController_recalculateAll",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "includeTargets",
+            "required": false,
+            "in": "query",
+            "description": "Inclure la liste complète des cibles dans la réponse",
+            "schema": {
+              "default": "true",
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Recalcul global effectué",
@@ -1084,6 +1208,49 @@
           "updatedAt"
         ]
       },
+      "TargetPageDto": {
+        "type": "object",
+        "properties": {
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TargetListItemDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number",
+            "description": "Nombre de cibles correspondant à la recherche"
+          },
+          "entityTotal": {
+            "type": "number",
+            "description": "Nombre total de cibles de l’entité"
+          },
+          "averageScore": {
+            "type": "number",
+            "nullable": true,
+            "description": "Moyenne des scores calculables de l’entité"
+          },
+          "unavailableCount": {
+            "type": "number",
+            "description": "Nombre de cibles de l’entité affectées par une panne du registre"
+          }
+        },
+        "required": [
+          "targets",
+          "page",
+          "limit",
+          "total",
+          "entityTotal",
+          "averageScore",
+          "unavailableCount"
+        ]
+      },
       "ImportTargetsCsvDto": {
         "type": "object",
         "properties": {
@@ -1108,8 +1275,7 @@
           }
         },
         "required": [
-          "importedCount",
-          "targets"
+          "importedCount"
         ]
       },
       "RecalculateAllTargetsResponseDto": {
@@ -1126,8 +1292,7 @@
           }
         },
         "required": [
-          "recalculatedCount",
-          "targets"
+          "recalculatedCount"
         ]
       },
       "TargetDetailDto": {

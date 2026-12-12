@@ -73,6 +73,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/targets/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rechercher et trier les cibles de l’entité par page */
+        get: operations["TargetsController_findPage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/targets/import": {
         parameters: {
             query?: never;
@@ -352,6 +369,19 @@ export interface components {
             createdAt: string;
             updatedAt: string;
         };
+        TargetPageDto: {
+            targets: components["schemas"]["TargetListItemDto"][];
+            page: number;
+            limit: number;
+            /** @description Nombre de cibles correspondant à la recherche */
+            total: number;
+            /** @description Nombre total de cibles de l’entité */
+            entityTotal: number;
+            /** @description Moyenne des scores calculables de l’entité */
+            averageScore: number | null;
+            /** @description Nombre de cibles de l’entité affectées par une panne du registre */
+            unavailableCount: number;
+        };
         ImportTargetsCsvDto: {
             /**
              * @description Contenu CSV brut (alternatif à l'envoi d'un fichier multipart via le champ `file`)
@@ -362,11 +392,11 @@ export interface components {
         };
         ImportTargetsResponseDto: {
             importedCount: number;
-            targets: components["schemas"]["TargetListItemDto"][];
+            targets?: components["schemas"]["TargetListItemDto"][];
         };
         RecalculateAllTargetsResponseDto: {
             recalculatedCount: number;
-            targets: components["schemas"]["TargetListItemDto"][];
+            targets?: components["schemas"]["TargetListItemDto"][];
         };
         TargetDetailDto: {
             /** Format: uuid */
@@ -592,9 +622,45 @@ export interface operations {
             };
         };
     };
+    TargetsController_findPage: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+                /** @description Recherche dans le nom de l’entreprise */
+                search?: string;
+                sortBy?: "score" | "completeness" | "name" | "calculatedAt" | "siren";
+                order?: "asc" | "desc";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TargetPageDto"];
+                };
+            };
+            /** @description Paramètres de pagination ou de tri invalides */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     TargetsController_importCsv: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Inclure la liste complète des cibles dans la réponse */
+                includeTargets?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -637,7 +703,10 @@ export interface operations {
     };
     TargetsController_recalculateAll: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Inclure la liste complète des cibles dans la réponse */
+                includeTargets?: "true" | "false";
+            };
             header?: never;
             path?: never;
             cookie?: never;

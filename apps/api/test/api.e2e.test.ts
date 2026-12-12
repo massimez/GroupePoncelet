@@ -24,6 +24,7 @@ import type {
 	TargetDetailDto,
 	TargetListItemDto,
 } from "../src/modules/targets/dto/target.dto";
+import type { TargetPageDto } from "../src/modules/targets/dto/target-page.dto";
 
 describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)", () => {
 	let app: NestExpressApplication;
@@ -584,5 +585,133 @@ describe("NestJS API E2E (Auth, Entity Isolation, Registry Resilience, Replay)",
 				)
 			).status,
 		).toBe(403);
+	});
+
+	test("paginates, searches and sorts the signed-in entity’s targets", async () => {
+		const csv = [
+			"siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net",
+			"911000001,Portefeuille Alpha,Horus,1000000,12,6201Z,Grand Est,85000",
+			"911000002,Portefeuille Beta,Horus,3500000,50,7022Z,Occitanie,-1",
+			"911000003,Portefeuille 100%,Horus,,,,,",
+		].join("\n");
+		const imported = await apiFetch("/api/targets/import", {
+			method: "POST",
+			token: horusToken,
+			body: JSON.stringify({ csv }),
+		});
+		expect(imported.status).toBe(200);
+
+		const getPage = async (query: string, token = horusToken) => {
+			const response = await apiFetch(`/api/targets/page?${query}`, { token });
+			expect(response.status).toBe(200);
+			return (await response.json()) as TargetPageDto;
+		};
+
+		const first = await getPage(
+			"search=PORTEFEUILLE&sortBy=score&order=asc&limit=1",
+		);
+		expect(first).toMatchObject({ total: 3, limit: 1, page: 1 });
+		expect(first.targets.map((target) => target.name)).toEqual([
+			"Portefeuille Beta",
+		]);
+		const second = await getPage(
+			"search=portefeuille&sortBy=score&order=asc&limit=1&page=2",
+		);
+		expect(second.targets.map((target) => target.name)).toEqual([
+			"Portefeuille Alpha",
+		]);
+		const last = await getPage(
+			"search=portefeuille&sortBy=score&order=asc&limit=1&page=99",
+		);
+		expect(last).toMatchObject({ page: 3, total: 3 });
+		expect(last.targets.map((target) => target.name)).toEqual([
+			"Portefeuille 100%",
+		]);
+
+		const byName = await getPage("search=portefeuille&sortBy=name&order=desc");
+		expect(byName.targets.map((target) => target.name)).toEqual([
+			"Portefeuille Beta",
+			"Portefeuille Alpha",
+			"Portefeuille 100%",
+		]);
+		const byCompleteness = await getPage(
+			"search=portefeuille&sortBy=completeness",
+		);
+		expect(
+			byCompleteness.targets.map(
+				(target) => target.latestCalculation?.completeness,
+			),
+		).toEqual([100, 100, 0]);
+		const byDate = await getPage(
+			"search=portefeuille&sortBy=calculatedAt&limit=1",
+		);
+		expect(byDate.targets[0]?.name).toBe("Portefeuille 100%");
+
+		const literal = await getPage("search=%25");
+		expect(literal.targets.map((target) => target.name)).toEqual([
+			"Portefeuille 100%",
+		]);
+		const unfiltered = await getPage("");
+		expect(literal.entityTotal).toBe(unfiltered.total);
+		expect(literal.averageScore).toBe(unfiltered.averageScore);
+		expect(literal.unavailableCount).toBe(unfiltered.unavailableCount);
+		const fullList = await apiFetch("/api/targets", { token: horusToken });
+		expect(fullList.status).toBe(200);
+		expect(await fullList.json()).toEqual(unfiltered.targets);
+
+		const otherEntity = await getPage("search=portefeuille", strongToken);
+		expect(otherEntity).toMatchObject({ targets: [], total: 0 });
+
+		expect((await apiFetch("/api/targets/page")).status).toBe(401);
+		expect(
+			(await apiFetch("/api/targets/page?limit=101", { token: horusToken }))
+				.status,
+		).toBe(400);
+		expect(
+			(await apiFetch("/api/targets/page?sortBy=entity", { token: horusToken }))
+				.status,
+		).toBe(400);
+	});
+
+	test("can omit the full target list after import and bulk recalculation", async () => {
+		const csv = [
+			"siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net",
+			"911000004,Zèbre Éditions,Strong,1000000,12,6201Z,Grand Est,85000",
+			"911000005,Éclair Éditions,Strong,1000000,12,6201Z,Grand Est,85000",
+		].join("\n");
+		const form = new FormData();
+		form.set("file", new File([csv], "cibles.csv", { type: "text/csv" }));
+		const imported = await apiFetch(
+			"/api/targets/import?includeTargets=false",
+			{
+				method: "POST",
+				token: strongToken,
+				body: form,
+			},
+		);
+		expect(imported.status).toBe(200);
+		expect(await imported.json()).toEqual({ importedCount: 2 });
+
+		const recalculate = (query = "") =>
+			apiFetch(`/api/targets/recalculate${query}`, {
+				method: "POST",
+				token: strongToken,
+			});
+		const countOnly = await recalculate("?includeTargets=false");
+		expect(countOnly.status).toBe(200);
+		expect(await countOnly.json()).toEqual({ recalculatedCount: 4 });
+		const full = await recalculate();
+		expect(full.status).toBe(200);
+		const result = (await full.json()) as {
+			recalculatedCount: number;
+			targets: TargetListItemDto[];
+		};
+		expect(result.recalculatedCount).toBe(4);
+		expect(result.targets).toHaveLength(4);
+
+		const page = await apiFetch("/api/targets/page", { token: strongToken });
+		expect(page.status).toBe(200);
+		const pageData = (await page.json()) as TargetPageDto;
+		expect(pageData.targets).toEqual(result.targets);
 	});
 });

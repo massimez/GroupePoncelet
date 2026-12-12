@@ -6,7 +6,7 @@ import {
 	type EntityName,
 	type TriggerSource,
 } from "@workspace/domain";
-import { IsBoolean, IsOptional, IsString } from "class-validator";
+import { IsBoolean, IsIn, IsOptional, IsString } from "class-validator";
 import {
 	CriterionEvaluationResultDto,
 	ScoringCriterionRuleDto,
@@ -131,18 +131,31 @@ export class EnrichTargetResultDto {
 	target!: TargetDetailDto;
 }
 
+const INCLUDE_TARGETS_VALUES = ["true", "false"] as const;
+
+export class TargetMutationQueryDto {
+	@ApiPropertyOptional({
+		enum: INCLUDE_TARGETS_VALUES,
+		default: "true",
+		description: "Inclure la liste complète des cibles dans la réponse",
+	})
+	@IsOptional()
+	@IsIn(INCLUDE_TARGETS_VALUES)
+	includeTargets?: (typeof INCLUDE_TARGETS_VALUES)[number];
+}
+
 export class ImportTargetsResponseDto {
 	@ApiProperty({ type: Number })
 	importedCount!: number;
 
-	@ApiProperty({ type: () => [TargetListItemDto] })
-	targets!: TargetListItemDto[];
+	@ApiPropertyOptional({ type: () => [TargetListItemDto] })
+	targets?: TargetListItemDto[];
 }
 
 export class RecalculateAllTargetsResponseDto {
 	@ApiProperty({ type: Number })
 	recalculatedCount!: number;
 
-	@ApiProperty({ type: () => [TargetListItemDto] })
-	targets!: TargetListItemDto[];
+	@ApiPropertyOptional({ type: () => [TargetListItemDto] })
+	targets?: TargetListItemDto[];
 }

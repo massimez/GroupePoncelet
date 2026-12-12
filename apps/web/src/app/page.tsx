@@ -5,6 +5,7 @@ import { isEntityName } from "@workspace/domain";
 import { Badge } from "@workspace/ui/components/badge";
 import { Button } from "@workspace/ui/components/button";
 import { Card, CardContent } from "@workspace/ui/components/card";
+import { Input } from "@workspace/ui/components/input";
 import {
 	Table,
 	TableBody,
@@ -16,6 +17,7 @@ import {
 import {
 	AlertTriangle,
 	Building2,
+	ChevronLeft,
 	ChevronRight,
 	ExternalLink,
 	LogOut,
@@ -31,11 +33,16 @@ import { ScoringSettingsDialog } from "@/components/scoring-settings-dialog";
 import { TargetDetailDrawer } from "@/components/target-detail-drawer";
 import {
 	fetchScoringCriteria,
-	fetchTargets,
+	fetchTargetPage,
 	recalculateAllTargets,
+	type TargetPageQuery,
 } from "@/lib/api";
 import { authClient, useSession } from "@/lib/auth-client";
 import { formatDateTime } from "@/lib/format";
+
+const TARGETS_PER_PAGE = 25;
+const selectClassName =
+	"border-input bg-background focus-visible:ring-ring h-9 rounded-md border px-2 focus-visible:ring-2 focus-visible:outline-hidden";
 
 export default function DashboardPage() {
 	const router = useRouter();
@@ -45,6 +52,14 @@ export default function DashboardPage() {
 	const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [importOpen, setImportOpen] = useState(false);
+	const [searchInput, setSearchInput] = useState("");
+	const [filters, setFilters] = useState<Required<TargetPageQuery>>({
+		page: 1,
+		limit: TARGETS_PER_PAGE,
+		search: "",
+		sortBy: "score",
+		order: "desc",
+	});
 
 	useEffect(() => {
 		if (!isSessionPending && !session?.user) {
@@ -52,14 +67,29 @@ export default function DashboardPage() {
 		}
 	}, [isSessionPending, router, session]);
 
+	useEffect(() => {
+		const search = searchInput.trim();
+		const timer = window.setTimeout(() => {
+			setFilters((current) =>
+				current.search === search ? current : { ...current, search, page: 1 },
+			);
+		}, 250);
+		return () => window.clearTimeout(timer);
+	}, [searchInput]);
+
 	const userEntityRaw = session?.user.entity;
 	const userEntity =
 		userEntityRaw && isEntityName(userEntityRaw) ? userEntityRaw : null;
 
 	const targetsQuery = useQuery({
-		queryKey: ["targets", userEntity],
-		queryFn: fetchTargets,
-		enabled: Boolean(session?.user),
+		queryKey: ["targets", session?.user.id, userEntity, filters],
+		queryFn: ({ signal }) => fetchTargetPage(filters, signal),
+		enabled: Boolean(session?.user && userEntity),
+		placeholderData: (previous, query) =>
+			query?.queryKey[1] === session?.user.id &&
+			query?.queryKey[2] === userEntity
+				? previous
+				: undefined,
 	});
 
 	const criteriaQuery = useQuery({
@@ -71,7 +101,7 @@ export default function DashboardPage() {
 	const recalculateAllMutation = useMutation({
 		mutationFn: recalculateAllTargets,
 		onSuccess: (result) => {
-			queryClient.setQueryData(["targets", userEntity], result.targets);
+			queryClient.invalidateQueries({ queryKey: ["targets"] });
 			queryClient.invalidateQueries({ queryKey: ["target-detail"] });
 			toast.success(
 				`${result.recalculatedCount} cible(s) recalculée(s) avec les paramètres actifs.`,
@@ -97,20 +127,19 @@ export default function DashboardPage() {
 		);
 	}
 
-	const targets = targetsQuery.data ?? [];
-	const calculableScores = targets
-		.map((t) => t.latestCalculation?.score)
-		.filter((s): s is number => typeof s === "number");
+	const pageData = targetsQuery.data;
+	const targets = pageData?.targets ?? [];
+	const total = pageData?.total ?? 0;
+	const limit = pageData?.limit ?? TARGETS_PER_PAGE;
+	const pageCount = Math.max(1, Math.ceil(total / limit));
+	const page = pageData?.page ?? 1;
+	const pageStart = (page - 1) * limit;
+	const pageEnd = pageStart + targets.length;
+	const setPage = (nextPage: number) =>
+		setFilters((current) => ({ ...current, page: nextPage }));
 	const averageScore =
-		calculableScores.length > 0
-			? Math.round(
-					calculableScores.reduce((acc, s) => acc + s, 0) /
-						calculableScores.length,
-				)
-			: null;
-	const unavailableCount = targets.filter(
-		(t) => t.latestCalculation?.hasUnavailableCriteria,
-	).length;
+		pageData?.averageScore == null ? null : Math.round(pageData.averageScore);
+	const unavailableCount = pageData?.unavailableCount ?? 0;
 	const totalWeight = (criteriaQuery.data ?? []).reduce(
 		(sum, c) => sum + c.weight,
 		0,
@@ -170,7 +199,9 @@ export default function DashboardPage() {
 							<span className="text-muted-foreground text-xs font-medium uppercase">
 								Cibles suivies ({userEntity})
 							</span>
-							<span className="text-2xl font-bold">{targets.length}</span>
+							<span className="text-2xl font-bold">
+								{pageData?.entityTotal ?? "—"}
+							</span>
 						</CardContent>
 					</Card>
 					<Card className="py-4">
@@ -208,8 +239,8 @@ export default function DashboardPage() {
 							Portefeuille de cibles — {userEntity}
 						</h2>
 						<p className="text-muted-foreground text-sm">
-							Triées par score décroissant. Cliquez sur une cible pour consulter
-							les critères, l&apos;origine des valeurs et l&apos;historique.
+							Cliquez sur une cible pour consulter les critères, l&apos;origine
+							des valeurs et l&apos;historique.
 						</p>
 					</div>
 
@@ -245,9 +276,66 @@ export default function DashboardPage() {
 
 				{/* Targets Table */}
 				<section
+					aria-busy={targetsQuery.isFetching}
 					aria-label="Tableau des cibles d'acquisition"
 					className="flex flex-col gap-3"
 				>
+					<div className="flex flex-wrap items-end gap-3">
+						<label
+							className="flex min-w-52 flex-1 flex-col gap-1 text-sm font-medium"
+							htmlFor="target-name-search"
+						>
+							<span>Rechercher par nom</span>
+							<Input
+								id="target-name-search"
+								maxLength={120}
+								onChange={(event) => setSearchInput(event.currentTarget.value)}
+								placeholder="Nom de l’entreprise"
+								type="search"
+								value={searchInput}
+							/>
+						</label>
+						<label className="flex flex-col gap-1 text-sm font-medium">
+							<span>Trier par</span>
+							<select
+								className={selectClassName}
+								onChange={(event) => {
+									const sortBy = event.currentTarget
+										.value as typeof filters.sortBy;
+									const order =
+										sortBy === "name" || sortBy === "siren" ? "asc" : "desc";
+									setFilters((current) => ({
+										...current,
+										sortBy,
+										order,
+										page: 1,
+									}));
+								}}
+								value={filters.sortBy}
+							>
+								<option value="score">Score</option>
+								<option value="completeness">Complétude</option>
+								<option value="name">Entreprise</option>
+								<option value="calculatedAt">Dernier calcul</option>
+								<option value="siren">SIREN</option>
+							</select>
+						</label>
+						<label className="flex flex-col gap-1 text-sm font-medium">
+							<span>Ordre</span>
+							<select
+								className={selectClassName}
+								onChange={(event) => {
+									const order =
+										event.currentTarget.value === "asc" ? "asc" : "desc";
+									setFilters((current) => ({ ...current, order, page: 1 }));
+								}}
+								value={filters.order}
+							>
+								<option value="desc">Décroissant</option>
+								<option value="asc">Croissant</option>
+							</select>
+						</label>
+					</div>
 					{targetsQuery.isLoading ? (
 						<Card>
 							<CardContent className="text-muted-foreground py-12 text-center text-sm">
@@ -261,12 +349,13 @@ export default function DashboardPage() {
 					) : targets.length === 0 ? (
 						<Card>
 							<CardContent className="text-muted-foreground py-12 text-center text-sm">
-								Aucune cible pour l&apos;entité {userEntity}. Importez un
-								fichier CSV pour commencer.
+								{filters.search
+									? "Aucune entreprise ne correspond à votre recherche."
+									: `Aucune cible pour l’entité ${userEntity}. Importez un fichier CSV pour commencer.`}
 							</CardContent>
 						</Card>
 					) : (
-						<Table>
+						<Table id="targets-table">
 							<TableHeader>
 								<TableRow>
 									<TableHead scope="col">SIREN</TableHead>
@@ -356,6 +445,59 @@ export default function DashboardPage() {
 							</TableBody>
 						</Table>
 					)}
+					{pageCount > 1 && !targetsQuery.isError ? (
+						<nav
+							aria-label="Pagination des cibles"
+							className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-background px-3 py-2"
+						>
+							<p aria-live="polite" className="text-muted-foreground text-sm">
+								Cibles {pageStart + 1} à {pageEnd} sur {total}
+							</p>
+							<div className="flex flex-wrap items-center gap-2">
+								<Button
+									aria-controls="targets-table"
+									aria-label="Page précédente"
+									disabled={page === 1}
+									onClick={() => setPage(page - 1)}
+									size="sm"
+									variant="outline"
+								>
+									<ChevronLeft aria-hidden="true" />
+								</Button>
+								<label className="flex items-center gap-2 text-sm">
+									<span>Page</span>
+									<select
+										aria-controls="targets-table"
+										className={selectClassName}
+										onChange={(event) =>
+											setPage(Number(event.currentTarget.value))
+										}
+										value={page}
+									>
+										{Array.from(
+											{ length: pageCount },
+											(_, index) => index + 1,
+										).map((pageNumber) => (
+											<option key={pageNumber} value={pageNumber}>
+												{pageNumber}
+											</option>
+										))}
+									</select>
+									<span aria-hidden="true">/ {pageCount}</span>
+								</label>
+								<Button
+									aria-controls="targets-table"
+									aria-label="Page suivante"
+									disabled={page === pageCount}
+									onClick={() => setPage(page + 1)}
+									size="sm"
+									variant="outline"
+								>
+									<ChevronRight aria-hidden="true" />
+								</Button>
+							</div>
+						</nav>
+					) : null}
 				</section>
 			</main>
 

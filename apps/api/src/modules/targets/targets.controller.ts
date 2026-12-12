@@ -9,6 +9,7 @@ import {
 	Param,
 	ParseUUIDPipe,
 	Post,
+	Query,
 	UploadedFile,
 	UseInterceptors,
 } from "@nestjs/common";
@@ -34,7 +35,9 @@ import {
 	RecalculateAllTargetsResponseDto,
 	TargetDetailDto,
 	TargetListItemDto,
+	TargetMutationQueryDto,
 } from "./dto/target.dto";
+import { TargetPageDto, TargetPageQueryDto } from "./dto/target-page.dto";
 import { TargetsService } from "./targets.service";
 
 const MAX_CSV_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -64,6 +67,22 @@ export class TargetsController {
 		return this.targetsService.findAllForEntity(user.entity);
 	}
 
+	@Get("page")
+	@ApiOperation({
+		summary: "Rechercher et trier les cibles de l’entité par page",
+	})
+	@ApiOkResponse({ type: TargetPageDto })
+	@ApiResponse({
+		status: 400,
+		description: "Paramètres de pagination ou de tri invalides",
+	})
+	findPage(
+		@CurrentUser() user: AuthenticatedUser,
+		@Query() query: TargetPageQueryDto,
+	): Promise<TargetPageDto> {
+		return this.targetsService.findPageForEntity(user.entity, query);
+	}
+
 	@Post("import")
 	@HttpCode(HttpStatus.OK)
 	@UseInterceptors(
@@ -90,6 +109,7 @@ export class TargetsController {
 	importCsv(
 		@CurrentUser() user: AuthenticatedUser,
 		@Body() dto: ImportTargetsCsvDto,
+		@Query() query: TargetMutationQueryDto,
 		@UploadedFile() file?: { buffer: Buffer },
 	): Promise<ImportTargetsResponseDto> {
 		const csvContent = file ? file.buffer.toString("utf-8") : dto?.csv;
@@ -98,7 +118,11 @@ export class TargetsController {
 				"Veuillez fournir un fichier CSV (`file`) ou un contenu texte (`csv`).",
 			);
 		}
-		return this.targetsService.importCsv(csvContent, user);
+		return this.targetsService.importCsv(
+			csvContent,
+			user,
+			query.includeTargets !== "false",
+		);
 	}
 
 	@Post("recalculate")
@@ -113,8 +137,12 @@ export class TargetsController {
 	})
 	recalculateAll(
 		@CurrentUser() user: AuthenticatedUser,
+		@Query() query: TargetMutationQueryDto,
 	): Promise<RecalculateAllTargetsResponseDto> {
-		return this.targetsService.recalculateAllForEntity(user);
+		return this.targetsService.recalculateAllForEntity(
+			user,
+			query.includeTargets !== "false",
+		);
 	}
 
 	@Get(":id")

@@ -2,7 +2,10 @@ import createClient from "openapi-fetch";
 import type { components, paths } from "./api.generated";
 
 export type CalculationSummary = components["schemas"]["CalculationSummaryDto"];
-export type TargetListItem = components["schemas"]["TargetListItemDto"];
+export type TargetPage = components["schemas"]["TargetPageDto"];
+export type TargetPageQuery = NonNullable<
+	paths["/api/targets/page"]["get"]["parameters"]["query"]
+>;
 export type TargetDetail = components["schemas"]["TargetDetailDto"];
 export type ScoringCriterionItem =
 	components["schemas"]["ScoringCriterionResponseDto"];
@@ -68,8 +71,13 @@ function unwrap<T>(result: {
 	return result.data;
 }
 
-export async function fetchTargets(): Promise<TargetListItem[]> {
-	return unwrap(await apiClient.GET("/api/targets"));
+export async function fetchTargetPage(
+	query: TargetPageQuery,
+	signal: AbortSignal,
+): Promise<TargetPage> {
+	return unwrap(
+		await apiClient.GET("/api/targets/page", { params: { query }, signal }),
+	);
 }
 
 export async function fetchTargetDetail(id: string): Promise<TargetDetail> {
@@ -100,8 +108,12 @@ export async function recalculateTarget(id: string): Promise<TargetDetail> {
 	);
 }
 
+const countOnly = { query: { includeTargets: "false" } } as const;
+
 export async function recalculateAllTargets(): Promise<RecalculateAllTargetsResponse> {
-	return unwrap(await apiClient.POST("/api/targets/recalculate"));
+	return unwrap(
+		await apiClient.POST("/api/targets/recalculate", { params: countOnly }),
+	);
 }
 
 export async function importTargetsCsv(
@@ -112,6 +124,7 @@ export async function importTargetsCsv(
 		formData.append("file", payload);
 		return unwrap(
 			await apiClient.POST("/api/targets/import", {
+				params: countOnly,
 				body: { file: payload },
 				bodySerializer: () => formData,
 			}),
@@ -119,6 +132,7 @@ export async function importTargetsCsv(
 	}
 	return unwrap(
 		await apiClient.POST("/api/targets/import", {
+			params: countOnly,
 			body: { csv: payload },
 		}),
 	);
