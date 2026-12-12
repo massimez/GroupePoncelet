@@ -1,12 +1,21 @@
-import { ApiPropertyOptional } from "@nestjs/swagger";
+import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { CRITERION_KEYS, type CriterionKey } from "@workspace/domain";
+import { Type } from "class-transformer";
 import {
+	ArrayMaxSize,
+	ArrayMinSize,
+	ArrayUnique,
 	IsArray,
+	IsIn,
 	IsInt,
+	IsISO8601,
 	IsNumber,
-	IsOptional,
+	IsObject,
 	IsString,
 	Max,
 	Min,
+	ValidateIf,
+	ValidateNested,
 } from "class-validator";
 
 export class UpdateScoringCriterionDto {
@@ -16,7 +25,7 @@ export class UpdateScoringCriterionDto {
 		minimum: 0,
 		maximum: 1000,
 	})
-	@IsOptional()
+	@ValidateIf((_object, value: unknown) => value !== undefined)
 	@IsInt()
 	@Min(0)
 	@Max(1000)
@@ -26,7 +35,7 @@ export class UpdateScoringCriterionDto {
 		description: "Seuil minimum (critères de type intervalle : CA, effectif)",
 		example: 500000,
 	})
-	@IsOptional()
+	@ValidateIf((_object, value: unknown) => value !== undefined)
 	@IsNumber()
 	min?: number;
 
@@ -34,7 +43,7 @@ export class UpdateScoringCriterionDto {
 		description: "Seuil maximum (critères de type intervalle : CA, effectif)",
 		example: 2000000,
 	})
-	@IsOptional()
+	@ValidateIf((_object, value: unknown) => value !== undefined)
 	@IsNumber()
 	max?: number;
 
@@ -43,7 +52,7 @@ export class UpdateScoringCriterionDto {
 		example: ["62", "63"],
 		type: [String],
 	})
-	@IsOptional()
+	@ValidateIf((_object, value: unknown) => value !== undefined)
 	@IsArray()
 	@IsString({ each: true })
 	prefixes?: string[];
@@ -52,7 +61,7 @@ export class UpdateScoringCriterionDto {
 		description: "Valeur exacte attendue (critère Région)",
 		example: "Grand Est",
 	})
-	@IsOptional()
+	@ValidateIf((_object, value: unknown) => value !== undefined)
 	@IsString()
 	value?: string;
 
@@ -60,7 +69,33 @@ export class UpdateScoringCriterionDto {
 		description: "Seuil strictement supérieur (critère Résultat net)",
 		example: 0,
 	})
-	@IsOptional()
+	@ValidateIf((_object, value: unknown) => value !== undefined)
 	@IsNumber()
 	threshold?: number;
+}
+
+export class ScoringCriterionChangeDto extends UpdateScoringCriterionDto {
+	@ApiProperty({ enum: CRITERION_KEYS })
+	@IsIn(CRITERION_KEYS)
+	key!: CriterionKey;
+
+	@ApiProperty({ format: "date-time" })
+	@IsISO8601()
+	expectedUpdatedAt!: string;
+}
+
+export class UpdateScoringCriteriaDto {
+	@ApiProperty({
+		type: [ScoringCriterionChangeDto],
+		minItems: 1,
+		maxItems: CRITERION_KEYS.length,
+	})
+	@IsArray()
+	@ArrayMinSize(1)
+	@ArrayMaxSize(CRITERION_KEYS.length)
+	@ArrayUnique((item: ScoringCriterionChangeDto | null) => item?.key)
+	@IsObject({ each: true })
+	@ValidateNested({ each: true })
+	@Type(() => ScoringCriterionChangeDto)
+	updates!: ScoringCriterionChangeDto[];
 }

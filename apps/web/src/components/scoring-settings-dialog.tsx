@@ -14,14 +14,15 @@ import {
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
 import { RefreshCw, Save } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import {
 	fetchScoringCriteria,
 	recalculateAllTargets,
+	type ScoringCriterionChange,
 	type ScoringCriterionItem,
 	type UpdateCriterionPayload,
-	updateScoringCriterion,
+	updateScoringCriteria,
 } from "@/lib/api";
 
 interface DraftCriterion {
@@ -135,9 +136,10 @@ export function ScoringSettingsDialog({
 	onOpenChange,
 }: ScoringSettingsDialogProps) {
 	const queryClient = useQueryClient();
-	const [drafts, setDrafts] = useState<
-		Partial<Record<CriterionKey, DraftCriterion>>
-	>({});
+	const [editing, setEditing] = useState<{
+		items: ScoringCriterionItem[];
+		drafts: Record<CriterionKey, DraftCriterion>;
+	} | null>(null);
 
 	const criteriaQuery = useQuery({
 		queryKey: ["scoring-criteria"],
@@ -145,42 +147,48 @@ export function ScoringSettingsDialog({
 		enabled: open,
 	});
 
-	useEffect(() => {
-		if (criteriaQuery.data) {
-			setDrafts(toDraftMap(criteriaQuery.data));
-		}
-	}, [criteriaQuery.data]);
+	const items = editing?.items ?? criteriaQuery.data ?? [];
+	const drafts = editing?.drafts ?? toDraftMap(items);
 
 	const saveMutation = useMutation({
 		mutationFn: async (recalculateAfter: boolean) => {
-			const items = criteriaQuery.data ?? [];
-			const pendingUpdates: Array<{
-				key: CriterionKey;
-				payload: UpdateCriterionPayload;
-			}> = [];
-
+			const updates: ScoringCriterionChange[] = [];
 			for (const item of items) {
-				const draft = drafts[item.key];
-				if (!draft) {
-					continue;
-				}
-				const payload = buildValidatedPayload(item, draft);
+				const payload = buildValidatedPayload(item, drafts[item.key]);
 				if (payload) {
-					pendingUpdates.push({ key: item.key, payload });
+					updates.push({
+						key: item.key,
+						expectedUpdatedAt: item.updatedAt,
+						...payload,
+					});
 				}
 			}
 
-			for (const update of pendingUpdates) {
-				await updateScoringCriterion(update.key, update.payload);
+			if (updates.length) {
+				await updateScoringCriteria(updates);
 			}
 			if (recalculateAfter) {
-				await recalculateAllTargets();
+				try {
+					await recalculateAllTargets();
+				} catch {
+					return false;
+				}
 			}
+			return true;
 		},
-		onSuccess: (_data, recalculateAfter) => {
-			queryClient.invalidateQueries({ queryKey: ["scoring-criteria"] });
-			queryClient.invalidateQueries({ queryKey: ["targets"] });
-			queryClient.invalidateQueries({ queryKey: ["target-detail"] });
+		onSuccess: async (completed, recalculateAfter) => {
+			await Promise.all([
+				queryClient.invalidateQueries({ queryKey: ["scoring-criteria"] }),
+				queryClient.invalidateQueries({ queryKey: ["targets"] }),
+				queryClient.invalidateQueries({ queryKey: ["target-detail"] }),
+			]);
+			setEditing(null);
+			if (!completed) {
+				toast.error(
+					"Paramètres enregistrés. Le recalcul a échoué. Réessayez le recalcul.",
+				);
+				return;
+			}
 			toast.success(
 				recalculateAfter
 					? "Paramètres enregistrés et cibles recalculées."
@@ -198,25 +206,34 @@ export function ScoringSettingsDialog({
 		field: keyof DraftCriterion,
 		val: string,
 	) => {
-		setDrafts((prev) => {
-			const current = prev[key];
-			if (!current) {
-				return prev;
-			}
+		setEditing((current) => {
+			const base = current ?? { items, drafts };
 			return {
-				...prev,
-				[key]: { ...current, [field]: val },
+				items: base.items,
+				drafts: {
+					...base.drafts,
+					[key]: { ...base.drafts[key], [field]: val },
+				},
 			};
 		});
 	};
 
-	const totalWeight = (criteriaQuery.data ?? []).reduce((sum, item) => {
-		const raw = Number.parseInt(drafts[item.key]?.weight ?? "0", 10);
+	const totalWeight = items.reduce((sum, item) => {
+		const raw = Number.parseInt(drafts[item.key].weight, 10);
 		return sum + (Number.isFinite(raw) ? raw : 0);
 	}, 0);
 
 	return (
-		<Dialog onOpenChange={onOpenChange} open={open}>
+		<Dialog
+			onOpenChange={(nextOpen) => {
+				if (!nextOpen) {
+					if (saveMutation.isPending) return;
+					setEditing(null);
+				}
+				onOpenChange(nextOpen);
+			}}
+			open={open}
+		>
 			<DialogContent className="sm:max-w-2xl">
 				<DialogHeader>
 					<DialogTitle>Paramètres de notation</DialogTitle>
@@ -230,9 +247,23 @@ export function ScoringSettingsDialog({
 					<div className="text-muted-foreground py-8 text-center text-sm">
 						Chargement des paramètres...
 					</div>
+				) : items.length === 0 ? (
+					<div className="flex flex-col items-center gap-3 py-8">
+						<p role="alert">Impossible de charger les paramètres.</p>
+						<Button
+							disabled={criteriaQuery.isFetching}
+							onClick={() => criteriaQuery.refetch()}
+							variant="outline"
+						>
+							Réessayer
+						</Button>
+					</div>
 				) : (
-					<div className="flex flex-col gap-3">
-						{(criteriaQuery.data ?? []).map((item) => {
+					<fieldset
+						className="flex flex-col gap-3"
+						disabled={saveMutation.isPending}
+					>
+						{items.map((item) => {
 							const draft = drafts[item.key];
 							if (!draft) {
 								return null;
@@ -352,12 +383,12 @@ export function ScoringSettingsDialog({
 							Somme totale des poids :{" "}
 							<strong className="text-foreground">{totalWeight} pts</strong>
 						</p>
-					</div>
+					</fieldset>
 				)}
 
 				<DialogFooter>
 					<Button
-						disabled={saveMutation.isPending}
+						disabled={saveMutation.isPending || items.length === 0}
 						onClick={() => saveMutation.mutate(false)}
 						variant="outline"
 					>
@@ -365,7 +396,7 @@ export function ScoringSettingsDialog({
 						Enregistrer uniquement
 					</Button>
 					<Button
-						disabled={saveMutation.isPending}
+						disabled={saveMutation.isPending || items.length === 0}
 						onClick={() => saveMutation.mutate(true)}
 					>
 						<RefreshCw aria-hidden="true" />

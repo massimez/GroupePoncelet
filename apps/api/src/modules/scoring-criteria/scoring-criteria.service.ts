@@ -1,5 +1,6 @@
 import {
 	BadRequestException,
+	ConflictException,
 	Inject,
 	Injectable,
 	NotFoundException,
@@ -14,7 +15,12 @@ import {
 import { eq } from "drizzle-orm";
 import { DATABASE_TOKEN } from "../../core/database/database.module";
 import type { ScoringCriterionResponseDto } from "./dto/scoring-criterion-response.dto";
-import type { UpdateScoringCriterionDto } from "./dto/update-scoring-criterion.dto";
+import type {
+	ScoringCriterionChangeDto,
+	UpdateScoringCriterionDto,
+} from "./dto/update-scoring-criterion.dto";
+
+type DbTransaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 @Injectable()
 export class ScoringCriteriaService {
@@ -54,30 +60,72 @@ export class ScoringCriteriaService {
 		rawKey: string,
 		dto: UpdateScoringCriterionDto,
 	): Promise<ScoringCriterionResponseDto> {
+		return this.db.transaction((tx) => this.updateCriterion(tx, rawKey, dto));
+	}
+
+	async updateMany(
+		updates: ScoringCriterionChangeDto[],
+	): Promise<ScoringCriterionResponseDto[]> {
+		return this.db.transaction(async (tx) => {
+			const result: ScoringCriterionResponseDto[] = [];
+			for (const update of [...updates].sort((left, right) =>
+				left.key.localeCompare(right.key),
+			)) {
+				result.push(
+					await this.updateCriterion(
+						tx,
+						update.key,
+						update,
+						update.expectedUpdatedAt,
+					),
+				);
+			}
+			return result;
+		});
+	}
+
+	private async updateCriterion(
+		tx: DbTransaction,
+		rawKey: string,
+		dto: UpdateScoringCriterionDto,
+		expectedUpdatedAt?: string,
+	): Promise<ScoringCriterionResponseDto> {
 		if (!isCriterionKey(rawKey)) {
 			throw new NotFoundException(`Critère inconnu : "${rawKey}".`);
 		}
 
-		const [existing] = await this.db
+		const [existing] = await tx
 			.select()
 			.from(scoringCriteria)
 			.where(eq(scoringCriteria.key, rawKey))
-			.limit(1);
+			.limit(1)
+			.for("update");
 
 		if (!existing) {
 			throw new NotFoundException(`Critère introuvable : "${rawKey}".`);
 		}
 
+		if (
+			expectedUpdatedAt !== undefined &&
+			expectedUpdatedAt !== existing.updatedAt.toISOString()
+		) {
+			throw new ConflictException(
+				"Les paramètres ont changé. Rouvrez la fenêtre avant de réessayer.",
+			);
+		}
+
 		const nextWeight = dto.weight ?? existing.weight;
 		const nextRule = this.mergeRuleConfig(existing.ruleConfig, dto);
 
-		const [updated] = await this.db
+		const [updated] = await tx
 			.update(scoringCriteria)
 			.set({
 				weight: nextWeight,
 				ruleType: nextRule.type,
 				ruleConfig: nextRule,
-				updatedAt: new Date(),
+				updatedAt: new Date(
+					Math.max(Date.now(), existing.updatedAt.getTime() + 1),
+				),
 			})
 			.where(eq(scoringCriteria.key, rawKey))
 			.returning();

@@ -44,13 +44,60 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
           }
         ],
         "summary": "Lister les critères de notation, leurs poids et leurs seuils",
+        "tags": [
+          "Paramètres de notation"
+        ]
+      },
+      "patch": {
+        "operationId": "ScoringCriteriaController_updateMany",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateScoringCriteriaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ScoringCriterionResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Paramètres invalides"
+          },
+          "409": {
+            "description": "Un critère a changé depuis l’ouverture des paramètres"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          },
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Enregistrer les modifications de critères en une seule transaction",
         "tags": [
           "Paramètres de notation"
         ]
@@ -107,7 +154,7 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
@@ -140,7 +187,7 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
@@ -166,7 +213,28 @@
             },
             "multipart/form-data": {
               "schema": {
-                "$ref": "#/components/schemas/ImportTargetsCsvDto"
+                "type": "object",
+                "properties": {
+                  "file": {
+                    "type": "string",
+                    "format": "binary"
+                  },
+                  "csv": {
+                    "type": "string"
+                  }
+                },
+                "anyOf": [
+                  {
+                    "required": [
+                      "file"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "csv"
+                    ]
+                  }
+                ]
               }
             }
           }
@@ -191,7 +259,7 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
@@ -221,7 +289,7 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
@@ -267,7 +335,7 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
@@ -323,7 +391,7 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
@@ -369,7 +437,7 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
@@ -415,7 +483,7 @@
         },
         "security": [
           {
-            "better-auth.session_token": []
+            "cookie": []
           },
           {
             "bearer": []
@@ -513,6 +581,83 @@
           "weight",
           "rule",
           "updatedAt"
+        ]
+      },
+      "ScoringCriterionChangeDto": {
+        "type": "object",
+        "properties": {
+          "weight": {
+            "type": "number",
+            "description": "Poids du critère dans la notation (entier >= 0)",
+            "example": 30,
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "min": {
+            "type": "number",
+            "description": "Seuil minimum (critères de type intervalle : CA, effectif)",
+            "example": 500000
+          },
+          "max": {
+            "type": "number",
+            "description": "Seuil maximum (critères de type intervalle : CA, effectif)",
+            "example": 2000000
+          },
+          "prefixes": {
+            "description": "Liste de préfixes autorisés (critère Code NAF)",
+            "example": [
+              "62",
+              "63"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "value": {
+            "type": "string",
+            "description": "Valeur exacte attendue (critère Région)",
+            "example": "Grand Est"
+          },
+          "threshold": {
+            "type": "number",
+            "description": "Seuil strictement supérieur (critère Résultat net)",
+            "example": 0
+          },
+          "key": {
+            "type": "string",
+            "enum": [
+              "chiffre_affaires",
+              "effectif",
+              "naf",
+              "region",
+              "resultat_net"
+            ]
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "key",
+          "expectedUpdatedAt"
+        ]
+      },
+      "UpdateScoringCriteriaDto": {
+        "type": "object",
+        "properties": {
+          "updates": {
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScoringCriterionChangeDto"
+            }
+          }
+        },
+        "required": [
+          "updates"
         ]
       },
       "UpdateScoringCriterionDto": {

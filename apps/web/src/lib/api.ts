@@ -1,4 +1,3 @@
-import type { CriterionKey } from "@workspace/domain";
 import createClient from "openapi-fetch";
 import type { components, paths } from "./api.generated";
 
@@ -13,6 +12,8 @@ export type ReplayResponse =
 	components["schemas"]["ReplayCalculationResponseDto"];
 export type UpdateCriterionPayload =
 	components["schemas"]["UpdateScoringCriterionDto"];
+export type ScoringCriterionChange =
+	components["schemas"]["ScoringCriterionChangeDto"];
 export type ImportTargetsResponse =
 	components["schemas"]["ImportTargetsResponseDto"];
 export type RecalculateAllTargetsResponse =
@@ -111,7 +112,7 @@ export async function importTargetsCsv(
 		formData.append("file", payload);
 		return unwrap(
 			await apiClient.POST("/api/targets/import", {
-				body: {},
+				body: { file: payload },
 				bodySerializer: () => formData,
 			}),
 		);
@@ -127,15 +128,11 @@ export async function fetchScoringCriteria(): Promise<ScoringCriterionItem[]> {
 	return unwrap(await apiClient.GET("/api/scoring-criteria"));
 }
 
-export async function updateScoringCriterion(
-	key: CriterionKey,
-	payload: UpdateCriterionPayload,
-): Promise<ScoringCriterionItem> {
+export async function updateScoringCriteria(
+	updates: ScoringCriterionChange[],
+): Promise<ScoringCriterionItem[]> {
 	return unwrap(
-		await apiClient.PATCH("/api/scoring-criteria/{key}", {
-			params: { path: { key } },
-			body: payload,
-		}),
+		await apiClient.PATCH("/api/scoring-criteria", { body: { updates } }),
 	);
 }
 

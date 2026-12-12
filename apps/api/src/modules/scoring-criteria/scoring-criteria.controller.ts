@@ -10,12 +10,15 @@ import {
 } from "@nestjs/swagger";
 import { CRITERION_KEYS } from "@workspace/domain";
 import { ScoringCriterionResponseDto } from "./dto/scoring-criterion-response.dto";
-import { UpdateScoringCriterionDto } from "./dto/update-scoring-criterion.dto";
+import {
+	UpdateScoringCriteriaDto,
+	UpdateScoringCriterionDto,
+} from "./dto/update-scoring-criterion.dto";
 import { ScoringCriteriaService } from "./scoring-criteria.service";
 
 @ApiTags("Paramètres de notation")
 @ApiBearerAuth()
-@ApiCookieAuth("better-auth.session_token")
+@ApiCookieAuth()
 @Controller("scoring-criteria")
 export class ScoringCriteriaController {
 	constructor(
@@ -34,6 +37,23 @@ export class ScoringCriteriaController {
 	})
 	findAll(): Promise<ScoringCriterionResponseDto[]> {
 		return this.scoringCriteriaService.findAll();
+	}
+
+	@Patch()
+	@ApiOperation({
+		summary:
+			"Enregistrer les modifications de critères en une seule transaction",
+	})
+	@ApiOkResponse({ type: ScoringCriterionResponseDto, isArray: true })
+	@ApiResponse({ status: 400, description: "Paramètres invalides" })
+	@ApiResponse({
+		status: 409,
+		description: "Un critère a changé depuis l’ouverture des paramètres",
+	})
+	updateMany(
+		@Body() dto: UpdateScoringCriteriaDto,
+	): Promise<ScoringCriterionResponseDto[]> {
+		return this.scoringCriteriaService.updateMany(dto.updates);
 	}
 
 	@Patch(":key")

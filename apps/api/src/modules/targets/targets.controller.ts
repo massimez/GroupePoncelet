@@ -41,7 +41,7 @@ const MAX_CSV_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 @ApiTags("Cibles d'acquisition")
 @ApiBearerAuth()
-@ApiCookieAuth("better-auth.session_token")
+@ApiCookieAuth()
 @Controller("targets")
 export class TargetsController {
 	constructor(

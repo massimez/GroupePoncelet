@@ -17,7 +17,22 @@ export function createOpenApiDocument(app: INestApplication): OpenAPIObject {
 		.addCookieAuth("better-auth.session_token")
 		.build();
 
-	return SwaggerModule.createDocument(app, swaggerConfig, {
+	const document = SwaggerModule.createDocument(app, swaggerConfig, {
 		extraModels: RULE_CONFIG_EXTRA_MODELS,
 	});
+
+	const importBody = document.paths["/api/targets/import"]?.post?.requestBody;
+	if (importBody && "content" in importBody) {
+		importBody.content["multipart/form-data"] = {
+			schema: {
+				type: "object",
+				properties: {
+					file: { type: "string", format: "binary" },
+					csv: { type: "string" },
+				},
+				anyOf: [{ required: ["file"] }, { required: ["csv"] }],
+			},
+		};
+	}
+	return document;
 }

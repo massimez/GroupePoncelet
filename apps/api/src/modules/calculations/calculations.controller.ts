@@ -15,7 +15,7 @@ import { ReplayCalculationResponseDto } from "./dto/replay-calculation-response.
 
 @ApiTags("Historique & Reproductibilité")
 @ApiBearerAuth()
-@ApiCookieAuth("better-auth.session_token")
+@ApiCookieAuth()
 @Controller("calculations")
 export class CalculationsController {
 	constructor(

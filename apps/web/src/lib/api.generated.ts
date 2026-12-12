@@ -35,7 +35,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Enregistrer les modifications de critères en une seule transaction */
+        patch: operations["ScoringCriteriaController_updateMany"];
         trace?: never;
     };
     "/api/scoring-criteria/{key}": {
@@ -190,6 +191,48 @@ export interface components {
             weight: number;
             rule: components["schemas"]["RangeRuleConfigDto"] | components["schemas"]["PrefixListRuleConfigDto"] | components["schemas"]["EqualsRuleConfigDto"] | components["schemas"]["GtRuleConfigDto"];
             updatedAt: string;
+        };
+        ScoringCriterionChangeDto: {
+            /**
+             * @description Poids du critère dans la notation (entier >= 0)
+             * @example 30
+             */
+            weight?: number;
+            /**
+             * @description Seuil minimum (critères de type intervalle : CA, effectif)
+             * @example 500000
+             */
+            min?: number;
+            /**
+             * @description Seuil maximum (critères de type intervalle : CA, effectif)
+             * @example 2000000
+             */
+            max?: number;
+            /**
+             * @description Liste de préfixes autorisés (critère Code NAF)
+             * @example [
+             *       "62",
+             *       "63"
+             *     ]
+             */
+            prefixes?: string[];
+            /**
+             * @description Valeur exacte attendue (critère Région)
+             * @example Grand Est
+             */
+            value?: string;
+            /**
+             * @description Seuil strictement supérieur (critère Résultat net)
+             * @example 0
+             */
+            threshold?: number;
+            /** @enum {string} */
+            key: "chiffre_affaires" | "effectif" | "naf" | "region" | "resultat_net";
+            /** Format: date-time */
+            expectedUpdatedAt: string;
+        };
+        UpdateScoringCriteriaDto: {
+            updates: components["schemas"]["ScoringCriterionChangeDto"][];
         };
         UpdateScoringCriterionDto: {
             /**
@@ -451,6 +494,43 @@ export interface operations {
             };
         };
     };
+    ScoringCriteriaController_updateMany: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScoringCriteriaDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScoringCriterionResponseDto"][];
+                };
+            };
+            /** @description Paramètres invalides */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Un critère a changé depuis l’ouverture des paramètres */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     ScoringCriteriaController_update: {
         parameters: {
             query?: never;
@@ -522,7 +602,11 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["ImportTargetsCsvDto"];
-                "multipart/form-data": components["schemas"]["ImportTargetsCsvDto"];
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file?: string;
+                    csv?: string;
+                } | unknown | unknown;
             };
         };
         responses: {
