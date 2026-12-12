@@ -11,7 +11,7 @@ import {
 } from "@workspace/ui/components/card";
 import { Input } from "@workspace/ui/components/input";
 import { Label } from "@workspace/ui/components/label";
-import { Lock, LogIn } from "lucide-react";
+import { ChevronDown, Lock, LogIn } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
@@ -89,47 +89,53 @@ export default function LoginPage() {
 				</div>
 
 				{demoMode ? (
-					<Card>
-						<CardHeader>
-							<CardTitle>Connexion rapide (comptes de démonstration)</CardTitle>
-							<CardDescription>
-								Choisissez une entité pour tester l&apos;isolation serveur entre
-								Horus et Strong.
-							</CardDescription>
-						</CardHeader>
-						<CardContent className="flex flex-col gap-2.5">
-							{DEMO_ACCOUNTS.map((account) => (
-								<button
-									className="hover:bg-accent flex w-full cursor-pointer items-center justify-between rounded-lg border p-3 text-start transition-colors disabled:opacity-60"
-									disabled={loading}
-									key={account.email}
-									onClick={() => {
-										setEmail(account.email);
-										setPassword(account.password);
-										void performSignIn(account.email, account.password);
-									}}
-									type="button"
-								>
-									<div>
-										<div className="flex items-center gap-2">
-											<span className="text-sm font-semibold">
-												{account.name}
-											</span>
-											<Badge size="sm" variant="info">
-												{account.entity}
-											</Badge>
+					<Card className="py-0">
+						<details className="group">
+							<summary className="focus-visible:ring-ring flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-6 py-4 font-semibold focus-visible:ring-2 focus-visible:outline-hidden [&::-webkit-details-marker]:hidden">
+								<span>Connexion rapide (comptes de démonstration)</span>
+								<ChevronDown
+									aria-hidden="true"
+									className="text-muted-foreground size-4 shrink-0 group-open:rotate-180"
+								/>
+							</summary>
+							<CardContent className="flex flex-col gap-2.5 pb-5">
+								<CardDescription>
+									Choisissez une entité pour tester l&apos;isolation serveur
+									entre Horus et Strong.
+								</CardDescription>
+								{DEMO_ACCOUNTS.map((account) => (
+									<button
+										className="hover:bg-accent flex w-full cursor-pointer items-center justify-between rounded-lg border p-3 text-start transition-colors disabled:opacity-60"
+										disabled={loading}
+										key={account.email}
+										onClick={() => {
+											setEmail(account.email);
+											setPassword(account.password);
+											void performSignIn(account.email, account.password);
+										}}
+										type="button"
+									>
+										<div>
+											<div className="flex items-center gap-2">
+												<span className="text-sm font-semibold">
+													{account.name}
+												</span>
+												<Badge size="sm" variant="info">
+													{account.entity}
+												</Badge>
+											</div>
+											<p className="text-muted-foreground mt-0.5 text-xs">
+												{account.summary}
+											</p>
 										</div>
-										<p className="text-muted-foreground mt-0.5 text-xs">
-											{account.summary}
-										</p>
-									</div>
-									<LogIn
-										aria-hidden="true"
-										className="text-muted-foreground size-4 shrink-0"
-									/>
-								</button>
-							))}
-						</CardContent>
+										<LogIn
+											aria-hidden="true"
+											className="text-muted-foreground size-4 shrink-0"
+										/>
+									</button>
+								))}
+							</CardContent>
+						</details>
 					</Card>
 				) : null}
 
