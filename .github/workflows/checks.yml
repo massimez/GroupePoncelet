@@ -1,0 +1,41 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: poncelet-ci
+          POSTGRES_DB: poncelet_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d poncelet_ci_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run check-types
+      - run: bun run api:generate && git diff --exit-code -- apps/api/openapi.json apps/web/src/lib/api.generated.ts
+      - run: bun run test
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:poncelet-ci@127.0.0.1:5432/poncelet_ci_test
+      - run: bun run build
