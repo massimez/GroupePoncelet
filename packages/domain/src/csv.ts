@@ -103,6 +103,14 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 	const headers = splitCsvLine(headerLine).map((header) =>
 		header.toLowerCase(),
 	);
+	const seenHeaders = new Set<string>();
+	for (const header of headers) {
+		if (seenHeaders.has(header)) {
+			throw new CsvParseError(`Colonne CSV en doublon : "${header}".`);
+		}
+		seenHeaders.add(header);
+	}
+
 	const headerIndex = new Map<CsvHeader, number>();
 
 	for (const required of REQUIRED_HEADERS) {
@@ -125,6 +133,11 @@ export function parseTargetsCsv(csvText: string): ParsedCsvTarget[] {
 		}
 		const lineNumber = i + 1;
 		const cells = splitCsvLine(line);
+		if (cells.length !== headers.length) {
+			throw new CsvParseError(
+				`Ligne ${lineNumber} : ${headers.length} colonnes attendues, ${cells.length} reçues.`,
+			);
+		}
 		const cell = (name: CsvHeader): string => {
 			const idx = headerIndex.get(name);
 			return idx === undefined ? "" : (cells[idx] ?? "");

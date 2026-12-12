@@ -71,4 +71,22 @@ describe("parseTargetsCsv", () => {
 			"siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net\n999999999,Limite SAS,Horus,1,2147483648,62,Grand Est,1";
 		expect(() => parseTargetsCsv(csv)).toThrow(CsvParseError);
 	});
+
+	test("rejects duplicate headers and rows with omitted or extra columns", () => {
+		const header =
+			"siren,nom,entite,chiffre_affaires,effectif,naf,region,resultat_net";
+		expect(() =>
+			parseTargetsCsv(
+				`${header},Effectif\n123456789,Test,Horus,1000000,8,6201Z,Grand Est,50000,18`,
+			),
+		).toThrow(/Colonne CSV en doublon/);
+		expect(() =>
+			parseTargetsCsv(`${header}\n123456789,Test,Horus,1000000,12`),
+		).toThrow(/8 colonnes attendues/);
+		expect(() =>
+			parseTargetsCsv(
+				`${header}\n123456789,Test,Horus,1000000,12,6201Z,Grand Est,10,surplus`,
+			),
+		).toThrow(/8 colonnes attendues/);
+	});
 });
